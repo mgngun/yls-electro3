@@ -1,5 +1,6 @@
 /**
  * 스트립 인식, 그림자 보정, 패드 위치 및 색상 추출 모듈 (urine_strip/strip.py 1:1 JS 포팅)
+ * - 항상 스트립 하단(edges[1], 카드 BOTTOM 기준)에서 위로 3개 항목(Cl -> Na -> Ca)만 읽음
  */
 import {
   PATCH_POINTS,
@@ -147,4 +148,391 @@ function* thresholdGenerator(line) {
     }
   }
 
-  for (const [r0, r1] of [
+  for (const [r0, r1] of [[0.2, 0.8], [0.6, 0.8], [0.2, 0.4]]) {
+    const x0 = Math.trunc(n * r0);
+    const x1 = Math.trunc(n * r1);
+    const subX = x.subarray(x0, x1);
+    const subY = line.subarray(x0, x1);
+    const res = fitLineSoftL1(subX, subY, 0, 0, 0.1, 50);
+
+    if (res.success) {
+      const slope = Math.min(0.1, Math.max(-0.1, res.x[0]));
+      const intercept = res.x[1];
+      const delta = (slope * x[minIdx] + intercept) - line[minIdx];
+
+      for (const ratio of [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8, 0.1]) {
+        const b = intercept - delta * ratio;
+        const th = new Float64Array(n);
+        for (let i = 0; i < n; i++) th[i] = slope * i + b;
+        yield th;
+      }
+    }
+  }
+
+  const m = meanArray(line);
+  yield new Float64Array(n).fill(m);
+  const med = medianArray(line);
+  yield new Float64Array(n).fill(med);
+}
+
+function checkLength(poly, edges, length, lengthErrorrate) {
+  const dy = edges[1] - edges[0];
+  const dx = poly[0] * dy;
+  const L = Math.hypot(dx, dy);
+  if (L === 0) return false;
+  return Math.abs(L - length) / L < lengthErrorrate;
+}
+
+function drawRedEdgeLine(outFloat, w, grid, edgeRow) {
+  const off = edgeRow * grid.cols;
+  for (let j = 0; j < grid.cols; j++) {
+    const idx = (grid.Y[off + j] * w + grid.X[off + j]) * 3;
+    outFloat[idx] = 0;
+    outFloat[idx + 1] = 0;
+    outFloat[idx + 2] = 255;
+  }
+}
+
+function findEdges(grayData, w, grid, measureType, poly, length, outFloat, lengthErrorrate) {
+  const { h, cols, X, Y } = grid;
+  const line = new Float64Array(h);
+  const rowVals = new Float64Array(cols);
+
+  for (let y = 0; y < h; y++) {
+    const off = y * cols;
+    if (measureType === 'mean') {
+      let s = 0;
+      for (let j = 0; j < cols; j++) s += grayData[Y[off + j] * w + X[off + j]];
+      line[y] = s / cols;
+    } else if (measureType === 'max') {
+      let mx = -Infinity;
+      for (let j = 0; j < cols; j++) {
+        const v = grayData[Y[off + j] * w + X[off + j]];
+        if (v > mx) mx = v;
+      }
+      line[y] = mx;
+    } else {
+      for (let j = 0; j < cols; j++) rowVals[j] = grayData[Y[off + j] * w + X[off + j]];
+      line[y] = medianArray(rowVals);
+    }
+  }
+
+  for (const th of thresholdGenerator(line)) {
+    let firstRising = -1;
+    let lastFalling = -1;
+    for (let i = 0; i < h - 1; i++) {
+      if (firstRising === -1 && line[i] < th[i] && line[i + 1] > th[i + 1]) {
+        firstRising = i + 1;
+      }
+      if (line[i] > th[i] && line[i + 1] < th[i + 1]) {
+        lastFalling = i + 1;
+      }
+    }
+
+    if (firstRising !== -1 && lastFalling !== -1) {
+      const edges = [firstRising, lastFalling];
+      if (checkLength(poly, edges, length, lengthErrorrate)) {
+        drawRedEdgeLine(outFloat, w, grid, edges[0]);
+        drawRedEdgeLine(outFloat, w, grid, edges[1]);
+        return { found: true, edges, line };
+      }
+    }
+  }
+
+  return { found: false, edges: [0, 0], line };
+}
+
+function findEdgesBent(grayData, w, grid, outFloat, poly, length) {
+  const { h, cols, X, Y } = grid;
+  const line = new Float64Array(h);
+  for (let y = 0; y < h; y++) {
+    let s = 0;
+    const off = y * cols;
+    for (let j = 0; j < cols; j++) s += grayData[Y[off + j] * w + X[off + j]];
+    line[y] = s / cols;
+  }
+
+  let maxAbsDy = 0;
+  const absDy = new Float64Array(h - 1);
+  for (let i = 0; i < h - 1; i++) {
+    const v = Math.abs(line[i + 1] - line[i]);
+    absDy[i] = v;
+    if (v > maxAbsDy) maxAbsDy = v;
+  }
+
+  const halfMax = maxAbsDy * 0.5;
+  let firstIdx = -1;
+  let lastIdx = -1;
+  for (let i = 0; i < absDy.length; i++) {
+    if (absDy[i] > halfMax) {
+      if (firstIdx === -1) firstIdx = i;
+      lastIdx = i;
+    }
+  }
+  if (firstIdx === -1 || lastIdx === -1) {
+    return { found: false, edges: [0, 0], line };
+  }
+
+  const edges = [firstIdx + 1, lastIdx + 1];
+  drawRedEdgeLine(outFloat, w, grid, edges[0]);
+  drawRedEdgeLine(outFloat, w, grid, edges[1]);
+
+  const dy = edges[1] - edges[0];
+  const dx = poly[0] * dy;
+  const L = Math.hypot(dx, dy);
+  if (Math.abs(L - length) / Math.max(1, L) < 0.1) {
+    return { found: true, edges, line };
+  }
+  return { found: false, edges, line };
+}
+
+function buildCombinedMasks(edges, line, h, w, grid, points, size, length) {
+  const L = edges[1] - edges[0];
+  if (L <= 0) return { success: false, masks: {} };
+
+  const crop = 0.025 * L;
+  const start = Math.max(0, Math.trunc(edges[0] + crop));
+  const end = Math.min(line.length, Math.trunc(edges[1] - crop));
+  if (end - start < 4) return { success: false, masks: {} };
+
+  const lineCropped = line.subarray(start, end);
+
+  let minGray = Infinity;
+  for (let i = 0; i < line.length; i++) {
+    if (line[i] < minGray) minGray = line[i];
+  }
+
+  const masks = {};
+  const { X, Y, cols } = grid;
+
+  // 항상 스트립 하단(edges[1], 카드 BOTTOM 기준)에서 위로 3개 항목(Cl -> Na -> Ca)만 읽음
+  // (패드가 3개 이상/10개 등 여러 개 붙은 스트립에서도 위쪽으로 뒤집어 읽지 않도록 고정)
+  const stripPaper = quantileArray(lineCropped, 0.85);
+  const minStripDiff = stripPaper - minGray;
+
+  if (minStripDiff > 65) {
+    for (const [name, center] of Object.entries(points)) {
+      const a = Math.max(0, Math.min(h, Math.trunc(edges[1] - ((center + size) / length) * L)));
+      const b = Math.max(0, Math.min(h, Math.trunc(edges[1] - ((center - size) / length) * L)));
+
+      const mask = new Uint8Array(h * w);
+      for (let row = a; row < b; row++) {
+        const off = row * cols;
+        for (let j = 0; j < cols; j++) {
+          mask[Y[off + j] * w + X[off + j]] = 1;
+        }
+      }
+      masks[name] = mask;
+    }
+    return { success: true, masks };
+  }
+
+  return { success: false, masks };
+}
+
+function extractColorsFromMask(bgrData, masks) {
+  const colors = {};
+  for (const [name, mask] of Object.entries(masks)) {
+    let cnt = 0;
+    let sumB = 0;
+    let sumG = 0;
+    let sumR = 0;
+
+    for (let i = 0; i < mask.length; i++) {
+      if (mask[i]) {
+        const p = i * 3;
+        sumB += bgrData[p];
+        sumG += bgrData[p + 1];
+        sumR += bgrData[p + 2];
+        cnt++;
+      }
+    }
+
+    if (cnt === 0) {
+      colors[name] = { B: 0, G: 0, R: 0, std: 0 };
+      continue;
+    }
+
+    const meanB = sumB / cnt;
+    const meanG = sumG / cnt;
+    const meanR = sumR / cnt;
+
+    let varB = 0;
+    let varG = 0;
+    let varR = 0;
+    for (let i = 0; i < mask.length; i++) {
+      if (mask[i]) {
+        const p = i * 3;
+        const db = bgrData[p] - meanB;
+        const dg = bgrData[p + 1] - meanG;
+        const dr = bgrData[p + 2] - meanR;
+        varB += db * db;
+        varG += dg * dg;
+        varR += dr * dr;
+      }
+    }
+
+    const avgVar = (varB / cnt + varG / cnt + varR / cnt) / 3.0;
+    colors[name] = {
+      B: meanB,
+      G: meanG,
+      R: meanR,
+      std: Math.sqrt(avgVar),
+    };
+  }
+  return colors;
+}
+
+function buildRefMasks(h, w, points, hsize) {
+  const masks = {};
+  for (const [name, center] of Object.entries(points)) {
+    const x0 = Math.max(0, Math.trunc(center[0] - hsize));
+    const y0 = Math.max(0, Math.trunc(center[1] - hsize));
+    const x1 = Math.min(w, Math.trunc(center[0] + hsize));
+    const y1 = Math.min(h, Math.trunc(center[1] + hsize));
+
+    const mask = new Uint8Array(h * w);
+    for (let y = y0; y < y1; y++) {
+      const rowOff = y * w;
+      for (let x = x0; x < x1; x++) {
+        mask[rowOff + x] = 1;
+      }
+    }
+    masks[name] = mask;
+  }
+  return masks;
+}
+
+function processWithKsize(cv, bboxMat, blurGrayMat, ksize, roiMat) {
+  const p = BBOX_PADDING;
+  const paddings = [p, p * 3];
+  const bboxPaddingPoints = [
+    [p, p],
+    [paddings[0], paddings[1]],
+    [Math.trunc(paddings[0] * 1.5), Math.trunc(paddings[1] * 1.5)],
+    [paddings[0] * 2, paddings[1] * 2],
+    [Math.trunc(paddings[0] * 2.5), Math.trunc(paddings[1] * 2.5)],
+  ];
+
+  let chosenCrop = null;
+  let poly = null;
+  for (const crop of bboxPaddingPoints) {
+    const fitRes = fitStripCenterline(cv, blurGrayMat, ksize, crop);
+    if (fitRes.success) {
+      chosenCrop = crop;
+      poly = fitRes.poly;
+      break;
+    }
+  }
+  if (!chosenCrop) return { ok: false };
+
+  const [cy, cx] = chosenCrop;
+  const h = bboxMat.rows - 2 * cy;
+  const w = bboxMat.cols - 2 * cx;
+  const rect = new cv.Rect(cx, cy, w, h);
+
+  const bboxCrop = bboxMat.roi(rect);
+  const grayCrop = blurGrayMat.roi(rect);
+  const bboxContig = bboxCrop.clone();
+  const grayContig = grayCrop.clone();
+  bboxCrop.delete();
+  grayCrop.delete();
+
+  try {
+    const bboxFloat = Float32Array.from(bboxContig.data);
+    const outFloat = Float32Array.from(bboxContig.data);
+    const grayData = grayContig.data;
+
+    const grid = buildStripGrid(h, w, poly, PATCH_HSIZE);
+    // out[Y, X] = (204, 255, 102)
+    for (let i = 0; i < grid.X.length; i++) {
+      const idx = (grid.Y[i] * w + grid.X[i]) * 3;
+      outFloat[idx] = 204;
+      outFloat[idx + 1] = 255;
+      outFloat[idx + 2] = 102;
+    }
+
+    bboxShadowCorrection(bboxFloat, outFloat, grayData, h, w, poly, PATCH_HSIZE);
+
+    let edgeRes = { found: false, edges: [0, 0], line: null };
+    outer: for (const lengthErrorrate of [0.0127, 0.0254, 0.0381]) {
+      for (const measure of ['mean', 'median', 'max']) {
+        edgeRes = findEdges(grayData, w, grid, measure, poly, STRIP_LENGTH, outFloat, lengthErrorrate);
+        if (edgeRes.found) break outer;
+      }
+    }
+
+    if (!edgeRes.found) {
+      edgeRes = findEdgesBent(grayData, w, grid, outFloat, poly, STRIP_LENGTH);
+      if (!edgeRes.found) return { ok: false };
+    }
+
+    const maskRes = buildCombinedMasks(
+      edgeRes.edges,
+      edgeRes.line,
+      h,
+      w,
+      grid,
+      PATCH_POINTS,
+      PATCH_HSIZE,
+      STRIP_LENGTH
+    );
+    if (!maskRes.success) {
+      return { ok: false, error: 'NOSTRIP' };
+    }
+
+    const colors = extractColorsFromMask(bboxFloat, maskRes.masks);
+    const refMasks = buildRefMasks(roiMat.rows, roiMat.cols, REF_POINTS, PATCH_HSIZE);
+    const refColors = extractColorsFromMask(roiMat.data, refMasks);
+    Object.assign(colors, refColors);
+
+    return {
+      ok: true,
+      outFloat,
+      outH: h,
+      outW: w,
+      masks: maskRes.masks,
+      colors,
+    };
+  } finally {
+    bboxContig.delete();
+    grayContig.delete();
+  }
+}
+
+export function analyzeStrip(cv, bboxMat, roiMat) {
+  const startTime = performance.now();
+  const gray = new cv.Mat();
+  const blur = new cv.Mat();
+
+  try {
+    cv.cvtColor(bboxMat, gray, cv.COLOR_BGR2GRAY);
+    cv.medianBlur(gray, blur, 5);
+
+    let lastError = 'STRIP';
+    for (const ksize of [5, 10, 15]) {
+      const res = processWithKsize(cv, bboxMat, blur, ksize, roiMat);
+      if (res.ok) {
+        return {
+          success: true,
+          outFloat: res.outFloat,
+          outH: res.outH,
+          outW: res.outW,
+          masks: res.masks,
+          colors: res.colors,
+          elapsedMs: performance.now() - startTime,
+        };
+      }
+      if (res.error) lastError = res.error;
+    }
+
+    return {
+      success: false,
+      error: lastError,
+      elapsedMs: performance.now() - startTime,
+    };
+  } finally {
+    gray.delete();
+    blur.delete();
+  }
+}
