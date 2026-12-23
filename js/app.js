@@ -2,7 +2,8 @@
  * Cym-Electro3 전해질 3항목(Ca, Na, Cl) 소변검사 웹앱 메인 컨트롤러
  * - 브라우저 내장 OpenCV.js + jsQR 로 서버 없이 100% 로컬 분석
  * - 사다리꼴 가이드 전체화면 카메라 촬영 지원
- * - 검사 완료 시 정상 결과 및 오류 원인 자동 구글 시트 저장
+ * - 검사 완료 시 정상 결과 및 오류 원인 무음 자동 구글 시트 저장
+ * - 새로고침 시 마지막 검사 결과 화면 그대로 복원
  */
 import { CATEGORIES, ERROR_MESSAGES } from './config.js';
 import { detectBlackBox } from './black_box.js';
@@ -16,12 +17,11 @@ import {
   testGoogleSheetsConnection,
   loadHistory,
   appendHistory,
-  clearHistory,
-  exportHistoryToCsv,
 } from './sheets.js';
 
 const DISPLAY_ORDER = ['calcium', 'sodium', 'chloride'];
 const MAX_INPUT_DIM = 2400; // 초대형 모바일 사진 OOM 방지 (일반 사진은 원본 유지)
+const LAST_SCREEN_KEY = 'electro3_last_screen_v1';
 
 const state = {
   ready: false,
@@ -29,6 +29,7 @@ const state = {
   templateGray: null,
   trainingData: null,
   currentRecord: null,
+  currentScreen: null,
   cameraStream: null,
   capturing: false,
 };
@@ -53,17 +54,27 @@ function showToast(message, type = 'info') {
   }, 3200);
 }
 
-function matBgrToDataUrl(cv, bgrMat) {
+function matBgrToDataUrl(cv, bgrMat, quality = 0.88, maxDim = 0) {
   const rgba = new cv.Mat();
   try {
     cv.cvtColor(bgrMat, rgba, cv.COLOR_BGR2RGBA);
-    const canvas = document.createElement('canvas');
-    canvas.width = rgba.cols;
-    canvas.height = rgba.rows;
-    const ctx = canvas.getContext('2d');
+    const srcCanvas = document.createElement('canvas');
+    srcCanvas.width = rgba.cols;
+    srcCanvas.height = rgba.rows;
+    const srcCtx = srcCanvas.getContext('2d');
     const imgData = new ImageData(new Uint8ClampedArray(rgba.data), rgba.cols, rgba.rows);
-    ctx.putImageData(imgData, 0, 0);
-    return canvas.toDataURL('image/jpeg', 0.92);
+    srcCtx.putImageData(imgData, 0, 0);
+
+    if (maxDim && Math.max(rgba.cols, rgba.rows) > maxDim) {
+      const scale = maxDim / Math.max(rgba.cols, rgba.rows);
+      const dstCanvas = document.createElement('canvas');
+      dstCanvas.width = Math.round(rgba.cols * scale);
+      dstCanvas.height = Math.round(rgba.rows * scale);
+      dstCanvas.getContext('2d').drawImage(srcCanvas, 0, 0, dstCanvas.width, dstCanvas.height);
+      return dstCanvas.toDataURL('image/jpeg', quality);
+    }
+
+    return srcCanvas.toDataURL('image/jpeg', quality);
   } finally {
     rgba.delete();
   }
@@ -236,8 +247,9 @@ export function runPipelineOnImage(img) {
     }
 
     maskMat = estRes.maskMat;
-    const maskDataUrl = matBgrToDataUrl(cv, maskMat);
-    const cropDataUrl = matBgrToDataUrl(cv, bboxRes.crop);
+    // 새로고침 복원을 위해 localStorage에 무리 없이 들어가도록 적정 크기/품질로 인코딩
+    const maskDataUrl = matBgrToDataUrl(cv, maskMat, 0.88, 1200);
+    const cropDataUrl = matBgrToDataUrl(cv, bboxRes.crop, 0.82, 1000);
 
     return {
       success: true,
@@ -297,54 +309,110 @@ function renderResultCards(results) {
   }
 }
 
-function renderHistoryList() {
-  const list = loadHistory();
-  const container = $('historyList');
-  $('historyCount').textContent = `${list.length}건`;
+function setActivePreviewTab(target) {
+  document.querySelectorAll('.tab-btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.tab === target);
+  });
+  $('maskPreviewWrap').classList.toggle('hidden', target !== 'mask');
+  $('cropPreviewWrap').classList.toggle('hidden', target !== 'crop');
 
-  if (list.length === 0) {
-    container.innerHTML = '<div class="empty-state">아직 측정 기록이 없습니다.</div>';
-    return;
+  if (state.currentScreen && state.currentScreen.type === 'result') {
+    state.currentScreen.activeTab = target;
+    persistLastScreen(state.currentScreen);
+  }
+}
+
+// =============================================================================
+// 새로고침 시 마지막 검사 화면 그대로 유지 (localStorage 저장/복원)
+// =============================================================================
+function persistLastScreen(screenData) {
+  state.currentScreen = screenData;
+  try {
+    localStorage.setItem(LAST_SCREEN_KEY, JSON.stringify(screenData));
+  } catch {
+    // 용량 초과 시 크롭 이미지를 제외하고 결과 카드 + 마스크 이미지라도 유지
+    try {
+      const lite = { ...screenData, cropDataUrl: '' };
+      localStorage.setItem(LAST_SCREEN_KEY, JSON.stringify(lite));
+    } catch {
+      try {
+        const minimal = { ...screenData, cropDataUrl: '', maskDataUrl: '' };
+        localStorage.setItem(LAST_SCREEN_KEY, JSON.stringify(minimal));
+      } catch {
+        // 저장 불가 환경 무시
+      }
+    }
+  }
+}
+
+function renderResultScreen(screenData) {
+  const { record, maskDataUrl, cropDataUrl, activeTab = 'mask' } = screenData;
+  state.currentRecord = record;
+
+  if (record.sampleId !== undefined) $('sampleIdInput').value = record.sampleId || '';
+  if (record.memo !== undefined) $('memoInput').value = record.memo || '';
+
+  $('errorSection').classList.add('hidden');
+  $('resultTime').textContent = record.timestamp || '';
+  renderResultCards(record.results || {});
+
+  if (maskDataUrl) {
+    $('maskPreview').src = maskDataUrl;
+    $('downloadMaskBtn').href = maskDataUrl;
+    $('downloadMaskBtn').download = `electro3_mask_${(record.timestamp || '').replace(/[: ]/g, '_')}.jpg`;
+    $('downloadMaskBtn').classList.remove('hidden');
+  } else {
+    $('downloadMaskBtn').classList.add('hidden');
   }
 
-  container.innerHTML = list
-    .map((entry) => {
-      const isError = entry.status === 'FAIL' || Boolean(entry.errorCode);
-      const syncClass = entry.synced ? 'synced' : 'local';
-      const syncLabel = entry.synced ? '시트 저장됨' : '로컬 저장';
+  if (cropDataUrl) {
+    $('cropPreview').src = cropDataUrl;
+  }
 
-      if (isError) {
-        return `
-          <div class="history-item is-error">
-            <div class="history-top">
-              <span class="history-time">${entry.timestamp}</span>
-              <span class="sync-pill ${syncClass}">${syncLabel}</span>
-            </div>
-            ${entry.sampleId ? `<div class="history-sample">샘플 ID: ${entry.sampleId}</div>` : ''}
-            <div class="history-error-msg">오류 [${entry.errorCode || 'UNKNOWN'}]: ${entry.errorReason || ''}</div>
-          </div>
-        `;
-      }
+  setActivePreviewTab(activeTab);
+  $('resultSection').classList.remove('hidden');
 
-      const ca = entry.results?.calcium || {};
-      const na = entry.results?.sodium || {};
-      const cl = entry.results?.chloride || {};
-      return `
-        <div class="history-item">
-          <div class="history-top">
-            <span class="history-time">${entry.timestamp}</span>
-            <span class="sync-pill ${syncClass}">${syncLabel}</span>
-          </div>
-          ${entry.sampleId ? `<div class="history-sample">샘플 ID: ${entry.sampleId}</div>` : ''}
-          <div class="history-values">
-            <span><strong>Ca</strong> ${ca.grade ?? '-'} (${ca.concentration ?? '-'}, Lv.${ca.level ?? '-'})</span>
-            <span><strong>Na</strong> ${na.grade ?? '-'} (${na.concentration ?? '-'}, Lv.${na.level ?? '-'})</span>
-            <span><strong>Cl</strong> ${cl.grade ?? '-'} (${cl.concentration ?? '-'}, Lv.${cl.level ?? '-'})</span>
-          </div>
-        </div>
-      `;
-    })
-    .join('');
+  // 자동 저장 완료 문구는 표시하지 않고, 미저장 상태(수동 모드/전송 실패)일 때만 버튼 표시
+  const sheetsCfg = getSheetsConfig();
+  const btn = $('saveSheetsBtn');
+  if (record.synced || (sheetsCfg.autoSave && sheetsCfg.url)) {
+    btn.classList.add('hidden');
+  } else {
+    btn.classList.remove('hidden');
+    btn.disabled = false;
+    btn.textContent = '구글 시트에 저장';
+  }
+}
+
+function renderErrorScreen(screenData) {
+  const { record, errorCode, errorReason, userMemo } = screenData;
+  state.currentRecord = record;
+
+  if (record.sampleId !== undefined) $('sampleIdInput').value = record.sampleId || '';
+  if (userMemo !== undefined) $('memoInput').value = userMemo || '';
+
+  $('resultSection').classList.add('hidden');
+  $('errorCode').textContent = `오류 코드: ${errorCode || 'UNKNOWN'}`;
+  $('errorText').textContent = errorReason || ERROR_MESSAGES.UNKNOWN;
+  $('errorSyncBadge').classList.add('hidden');
+  $('errorSection').classList.remove('hidden');
+}
+
+function restoreLastScreen() {
+  try {
+    const raw = localStorage.getItem(LAST_SCREEN_KEY);
+    if (!raw) return;
+    const saved = JSON.parse(raw);
+    if (!saved || !saved.type) return;
+    state.currentScreen = saved;
+    if (saved.type === 'result' && saved.record) {
+      renderResultScreen(saved);
+    } else if (saved.type === 'error' && saved.record) {
+      renderErrorScreen(saved);
+    }
+  } catch (err) {
+    console.warn('이전 결과 화면 복원 실패:', err);
+  }
 }
 
 function upsertHistoryRecord(record) {
@@ -356,7 +424,6 @@ function upsertHistoryRecord(record) {
   } else {
     appendHistory(record);
   }
-  renderHistoryList();
 }
 
 async function autoSyncErrorRecord(errorRecord) {
@@ -366,25 +433,25 @@ async function autoSyncErrorRecord(errorRecord) {
   upsertHistoryRecord(errorRecord);
 
   if (!autoSave || !url) {
-    badge.className = 'sync-pill local';
-    badge.textContent = '로컬 저장';
+    badge.classList.add('hidden');
     return;
   }
 
-  badge.className = 'sync-pill local';
-  badge.textContent = '오류 시트 저장 중...';
   try {
-    const res = await sendToGoogleSheets(url, errorRecord);
+    await sendToGoogleSheets(url, errorRecord);
     errorRecord.synced = true;
     upsertHistoryRecord(errorRecord);
-    badge.className = 'sync-pill synced';
-    badge.textContent = res.row ? `오류 시트 저장 완료 (${res.row}행)` : '오류 시트 저장 완료 ✓';
-    showToast('오류 원인이 구글 시트에 자동 저장되었습니다.', 'info');
+    if (state.currentScreen && state.currentScreen.type === 'error') {
+      state.currentScreen.record = errorRecord;
+      persistLastScreen(state.currentScreen);
+    }
+    // 자동 저장 성공 시 별도 '저장 완료' 문구/토스트 표시하지 않음
+    badge.classList.add('hidden');
   } catch (err) {
     console.error(err);
     badge.className = 'sync-pill error';
     badge.textContent = '시트 저장 실패';
-    showToast('오류 기록 시트 저장 실패: 네트워크를 확인해 주세요.', 'error');
+    badge.classList.remove('hidden');
   }
 }
 
@@ -419,11 +486,16 @@ async function analyzeImageElement(img) {
         results: {},
         synced: false,
       };
-      state.currentRecord = errorRecord;
 
-      $('errorCode').textContent = `오류 코드: ${errorCode}`;
-      $('errorText').textContent = errorReason;
-      $('errorSection').classList.remove('hidden');
+      const screenData = {
+        type: 'error',
+        errorCode,
+        errorReason,
+        userMemo,
+        record: errorRecord,
+      };
+      persistLastScreen(screenData);
+      renderErrorScreen(screenData);
 
       await autoSyncErrorRecord(errorRecord);
       return;
@@ -441,19 +513,18 @@ async function analyzeImageElement(img) {
       results: output.results,
       synced: false,
     };
-    state.currentRecord = record;
 
-    $('resultTime').textContent = timestamp;
-    renderResultCards(output.results);
-    $('maskPreview').src = output.maskDataUrl;
-    $('cropPreview').src = output.cropDataUrl;
-    $('downloadMaskBtn').href = output.maskDataUrl;
-    $('downloadMaskBtn').download = `electro3_mask_${timestamp.replace(/[: ]/g, '_')}.jpg`;
-    $('resultSection').classList.remove('hidden');
-    $('saveSheetsBtn').disabled = false;
-    $('saveSheetsBtn').textContent = '구글 시트에 저장';
+    const screenData = {
+      type: 'result',
+      record,
+      maskDataUrl: output.maskDataUrl,
+      cropDataUrl: output.cropDataUrl,
+      activeTab: 'mask',
+    };
+    persistLastScreen(screenData);
+    renderResultScreen(screenData);
 
-    // 기본값으로 검사 완료 즉시 구글 시트 자동 저장
+    // 검사 완료 즉시 구글 시트 무음 자동 저장
     const sheetsCfg = getSheetsConfig();
     if (sheetsCfg.autoSave && sheetsCfg.url) {
       await handleSaveToSheets(true);
@@ -473,10 +544,15 @@ async function analyzeImageElement(img) {
       results: {},
       synced: false,
     };
-    state.currentRecord = errorRecord;
-    $('errorCode').textContent = '오류 코드: UNKNOWN';
-    $('errorText').textContent = errorReason;
-    $('errorSection').classList.remove('hidden');
+    const screenData = {
+      type: 'error',
+      errorCode: 'UNKNOWN',
+      errorReason,
+      userMemo,
+      record: errorRecord,
+    };
+    persistLastScreen(screenData);
+    renderErrorScreen(screenData);
     await autoSyncErrorRecord(errorRecord);
   } finally {
     $('loadingOverlay').classList.add('hidden');
@@ -512,26 +588,41 @@ async function handleSaveToSheets(isAuto = false) {
 
   const { url } = getSheetsConfig();
   if (!url) {
-    showToast('먼저 우측 상단 [설정]에서 구글 시트 웹 앱 URL을 입력해 주세요.', 'error');
-    openSettingsModal();
+    if (!isAuto) {
+      showToast('먼저 우측 상단 [설정]에서 구글 시트 웹 앱 URL을 입력해 주세요.', 'error');
+      openSettingsModal();
+    }
     return;
   }
 
   const btn = $('saveSheetsBtn');
-  btn.disabled = true;
-  btn.textContent = isAuto ? '구글 시트에 자동 저장 중...' : '구글 시트에 저장 중...';
+  if (!isAuto) {
+    btn.classList.remove('hidden');
+    btn.disabled = true;
+    btn.textContent = '구글 시트에 저장 중...';
+  }
 
   try {
-    const res = await sendToGoogleSheets(url, record);
+    await sendToGoogleSheets(url, record);
     record.synced = true;
     upsertHistoryRecord(record);
 
-    const rowMsg = res.row ? ` (${res.row}행)` : '';
-    btn.textContent = isAuto ? `구글 시트 자동 저장 완료 ✓${rowMsg}` : `구글 시트 저장 완료 ✓${rowMsg}`;
-    showToast(`${isAuto ? '자동으로 ' : ''}구글 시트에 저장되었습니다${rowMsg}`, 'success');
+    if (state.currentScreen && state.currentScreen.type === 'result') {
+      state.currentScreen.record = record;
+      persistLastScreen(state.currentScreen);
+    }
+
+    if (isAuto) {
+      // 자동 저장 완료 시 '구글시트 자동저장완료 (N행)' 문구 및 토스트 미표시
+      btn.classList.add('hidden');
+    } else {
+      btn.classList.add('hidden');
+      showToast('구글 시트에 저장되었습니다.', 'success');
+    }
   } catch (err) {
     console.error(err);
     upsertHistoryRecord(record);
+    btn.classList.remove('hidden');
     btn.disabled = false;
     btn.textContent = '구글 시트에 저장 재시도';
     showToast(err.message || '구글 시트 저장 실패', 'error');
@@ -563,7 +654,6 @@ async function openLiveCamera() {
     return;
   }
 
-  // getUserMedia 미지원(예: 비보안 HTTP 모바일 환경) 시 기본 카메라 input으로 폴백
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     showToast('실시간 가이드 카메라는 HTTPS 환경에서 지원되어 기본 카메라로 전환합니다.', 'info');
     $('cameraInput').click();
@@ -580,7 +670,6 @@ async function openLiveCamera() {
       audio: false,
     });
 
-    // 지원 기기에서 연속 자동초점(continuous focus) 활성화
     const videoTrack = stream.getVideoTracks()[0];
     if (videoTrack && typeof videoTrack.applyConstraints === 'function') {
       try {
@@ -611,7 +700,6 @@ async function captureFromLiveCamera() {
   if (state.capturing || !state.cameraStream) return;
   state.capturing = true;
 
-  // 셔터 플래시 피드백
   const flash = $('cameraFlash');
   flash.classList.add('active');
   setTimeout(() => flash.classList.remove('active'), 160);
@@ -622,7 +710,6 @@ async function captureFromLiveCamera() {
   try {
     let img = null;
 
-    // Android Chrome 등 ImageCapture 지원 시 최대 해상도 정지 사진 촬영
     if (typeof window.ImageCapture === 'function' && videoTrack) {
       try {
         const ic = new window.ImageCapture(videoTrack);
@@ -634,7 +721,6 @@ async function captureFromLiveCamera() {
           URL.revokeObjectURL(url);
         }
       } catch {
-        // 일부 기기에서 takePhoto 실패 시 비디오 프레임 캡처로 폴백
         img = null;
       }
     }
@@ -684,13 +770,7 @@ function bindEvents() {
 
   // 결과 이미지 탭 전환 (마스크 / 크롭)
   document.querySelectorAll('.tab-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
-      btn.classList.add('active');
-      const target = btn.dataset.tab;
-      $('maskPreviewWrap').classList.toggle('hidden', target !== 'mask');
-      $('cropPreviewWrap').classList.toggle('hidden', target !== 'crop');
-    });
+    btn.addEventListener('click', () => setActivePreviewTab(btn.dataset.tab));
   });
 
   // 설정 모달
@@ -724,30 +804,6 @@ function bindEvents() {
       btn.textContent = '연결 테스트';
     }
   });
-
-  // 히스토리 CSV 내보내기 / 초기화
-  $('exportCsvBtn').addEventListener('click', () => {
-    const list = loadHistory();
-    if (list.length === 0) {
-      showToast('내보낼 기록이 없습니다.', 'error');
-      return;
-    }
-    const csv = exportHistoryToCsv(list);
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `electro3_results_${formatKstTimestamp().replace(/[: ]/g, '_')}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  });
-
-  $('clearHistoryBtn').addEventListener('click', () => {
-    if (!confirm('브라우저에 저장된 로컬 측정 기록을 모두 삭제할까요? (구글 시트 데이터는 유지됩니다)')) return;
-    clearHistory();
-    renderHistoryList();
-    showToast('로컬 기록을 삭제했습니다.');
-  });
 }
 
 // 자동 검증/디버깅을 위한 전역 노출
@@ -758,6 +814,6 @@ window.__ELECTRO3_APP__ = {
 
 document.addEventListener('DOMContentLoaded', () => {
   bindEvents();
-  renderHistoryList();
+  restoreLastScreen();
   initEngine();
 });
