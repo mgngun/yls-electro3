@@ -5,10 +5,10 @@
  * - 검사 완료 시 정상 결과 및 오류 원인 무음 자동 구글 시트 저장
  * - 새로고침 시 마지막 검사 결과 화면 그대로 복원
  */
-import { CATEGORIES, ERROR_MESSAGES } from './config.js?v=20261223c';
-import { detectBlackBox } from './black_box.js?v=20261223c';
-import { analyzeStrip } from './strip.js?v=20261223c';
-import { parseTrainingCsv, estimateLevels } from './estimate.js?v=20261223c';
+import { CATEGORIES, ERROR_MESSAGES } from './config.js?v=20261224b';
+import { detectBlackBox } from './black_box.js?v=20261224b';
+import { analyzeStrip } from './strip.js?v=20261224b';
+import { parseTrainingCsv, estimateLevels } from './estimate.js?v=20261224b';
 import {
   getSheetsConfig,
   saveSheetsConfig,
@@ -17,7 +17,7 @@ import {
   testGoogleSheetsConnection,
   loadHistory,
   appendHistory,
-} from './sheets.js?v=20261223c';
+} from './sheets.js?v=20261224b';
 
 const DISPLAY_ORDER = ['calcium', 'sodium', 'chloride'];
 const MAX_INPUT_DIM = 2400; // 초대형 모바일 사진 OOM 방지 (일반 사진은 원본 유지)

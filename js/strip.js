@@ -295,28 +295,6 @@ function buildCombinedMasks(edges, line, h, w, grid, points, size, length) {
   if (end - start < 4) return { success: false, masks: {} };
 
   const lineCropped = line.subarray(start, end);
-  const dy = new Float64Array(lineCropped.length - 1);
-  for (let i = 0; i < dy.length; i++) {
-    dy[i] = Math.abs(lineCropped[i + 1] - lineCropped[i]);
-  }
-
-  const half = Math.trunc(lineCropped.length / 2);
-  const avgDy = meanArray(dy);
-  let varSum = 0;
-  for (let i = 0; i < dy.length; i++) {
-    const diff = dy[i] - avgDy;
-    varSum += diff * diff;
-  }
-  const stdDy = Math.sqrt(varSum / dy.length);
-
-  let ltHalf = 0;
-  let gtHalf = 0;
-  for (let i = 0; i < dy.length; i++) {
-    if (dy[i] - avgDy > stdDy) {
-      if (i < half) ltHalf++;
-      else if (i > half) gtHalf++;
-    }
-  }
 
   let minGray = Infinity;
   for (let i = 0; i < line.length; i++) {
@@ -326,25 +304,15 @@ function buildCombinedMasks(edges, line, h, w, grid, points, size, length) {
   const masks = {};
   const { X, Y, cols } = grid;
 
-  const normalOrientation = ltHalf < gtHalf;
-  const paperSlice = normalOrientation
-    ? lineCropped.subarray(0, half)
-    : lineCropped.subarray(half);
-  const stripPaper = meanArray(paperSlice);
+  // 항상 스트립 하단(edges[1], 카드 BOTTOM 기준)에서 위로 3개 항목(Cl -> Na -> Ca)만 읽음
+  // (패드가 3개 이상/10개 등 여러 개 붙은 스트립에서도 위쪽으로 뒤집어 읽지 않도록 고정)
+  const stripPaper = quantileArray(lineCropped, 0.85);
   const minStripDiff = stripPaper - minGray;
 
   if (minStripDiff > 95) {
     for (const [name, center] of Object.entries(points)) {
-      let a, b;
-      if (normalOrientation) {
-        a = Math.trunc(edges[1] - ((center + size) / length) * L);
-        b = Math.trunc(edges[1] - ((center - size) / length) * L);
-      } else {
-        a = Math.trunc(edges[0] + ((center - size) / length) * L);
-        b = Math.trunc(edges[0] + ((center + size) / length) * L);
-      }
-      a = Math.max(0, Math.min(h, a));
-      b = Math.max(0, Math.min(h, b));
+      const a = Math.max(0, Math.min(h, Math.trunc(edges[1] - ((center + size) / length) * L)));
+      const b = Math.max(0, Math.min(h, Math.trunc(edges[1] - ((center - size) / length) * L)));
 
       const mask = new Uint8Array(h * w);
       for (let row = a; row < b; row++) {
