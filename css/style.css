@@ -30,7 +30,7 @@ body {
   max-width: 520px;
   margin: 0 auto;
   min-height: 100vh;
-  padding: 16px 16px 48px;
+  padding: 16px 16px calc(116px + env(safe-area-inset-bottom, 0px));
 }
 
 /* Header */
@@ -133,6 +133,60 @@ body {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 10px;
+}
+
+.capture-actions.single {
+  grid-template-columns: 1fr;
+}
+
+/* 하단 중앙 플로팅 카메라 버튼 */
+.floating-camera-wrap {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  z-index: 120;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  padding: 0 16px;
+}
+
+.floating-camera-btn {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-width: 216px;
+  height: 58px;
+  padding: 0 28px;
+  border: none;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+  color: #ffffff;
+  font-size: 1.05rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  box-shadow: 0 10px 26px rgba(37, 99, 235, 0.38), 0 2px 6px rgba(15, 23, 42, 0.14);
+  cursor: pointer;
+  transition: transform 0.12s ease, opacity 0.15s ease, box-shadow 0.15s ease;
+}
+
+.floating-camera-btn .fab-icon {
+  font-size: 1.2rem;
+  line-height: 1;
+}
+
+.floating-camera-btn:active:not(:disabled) {
+  transform: scale(0.96);
+  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.32);
+}
+
+.floating-camera-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12);
 }
 
 .btn {
@@ -722,7 +776,7 @@ body {
 /* Toast */
 .toast {
   position: fixed;
-  bottom: 20px;
+  bottom: calc(92px + env(safe-area-inset-bottom, 0px));
   left: 50%;
   transform: translateX(-50%) translateY(20px);
   background: #1e293b;
