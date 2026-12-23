@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Cym-Electro3 전해질 3항목(Ca·Na·Cl) 소변검사 분석기</title>
-  <link rel="stylesheet" href="./css/style.css?v=20261223c" />
+  <link rel="stylesheet" href="./css/style.css?v=20261224a" />
   <!-- 브라우저 내장 알고리즘 실행용 라이브러리 (서버 불필요) -->
   <script defer src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
   <script async src="https://docs.opencv.org/4.8.0/opencv.js"></script>
@@ -40,12 +40,9 @@
         </div>
       </div>
 
-      <div class="capture-actions">
-        <button id="cameraBtn" class="btn btn-primary" type="button" disabled>
-          📷 카메라 촬영
-        </button>
+      <div class="capture-actions single">
         <button id="galleryBtn" class="btn btn-secondary" type="button" disabled>
-          🖼️ 사진 선택
+          🖼️ 앨범에서 사진 선택
         </button>
       </div>
 
@@ -97,6 +94,14 @@
         구글 시트에 저장
       </button>
     </section>
+  </div>
+
+  <!-- 하단 중앙 플로팅 카메라 촬영 버튼 (엄지로 누르기 쉽게 고정) -->
+  <div class="floating-camera-wrap">
+    <button id="cameraBtn" class="floating-camera-btn" type="button" disabled>
+      <span class="fab-icon" aria-hidden="true">📷</span>
+      <span>카메라 촬영</span>
+    </button>
   </div>
 
   <!-- 전체화면 가이드 촬영 화면 (첨부 디자인 동일 구현) -->
