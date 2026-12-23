@@ -5,10 +5,10 @@
  * - 검사 완료 시 정상 결과 및 오류 원인 무음 자동 구글 시트 저장
  * - 새로고침 시 마지막 검사 결과 화면 그대로 복원
  */
-import { CATEGORIES, ERROR_MESSAGES } from './config.js';
-import { detectBlackBox } from './black_box.js';
-import { analyzeStrip } from './strip.js';
-import { parseTrainingCsv, estimateLevels } from './estimate.js';
+import { CATEGORIES, ERROR_MESSAGES } from './config.js?v=20261223b';
+import { detectBlackBox } from './black_box.js?v=20261223b';
+import { analyzeStrip } from './strip.js?v=20261223b';
+import { parseTrainingCsv, estimateLevels } from './estimate.js?v=20261223b';
 import {
   getSheetsConfig,
   saveSheetsConfig,
@@ -17,7 +17,7 @@ import {
   testGoogleSheetsConnection,
   loadHistory,
   appendHistory,
-} from './sheets.js';
+} from './sheets.js?v=20261223b';
 
 const DISPLAY_ORDER = ['calcium', 'sodium', 'chloride'];
 const MAX_INPUT_DIM = 2400; // 초대형 모바일 사진 OOM 방지 (일반 사진은 원본 유지)
@@ -758,15 +758,20 @@ function closeSettingsModal() {
 }
 
 function bindEvents() {
-  $('cameraBtn').addEventListener('click', openLiveCamera);
-  $('closeCameraBtn').addEventListener('click', closeLiveCamera);
-  $('shutterBtn').addEventListener('click', captureFromLiveCamera);
+  const on = (id, event, handler) => {
+    const el = $(id);
+    if (el) el.addEventListener(event, handler);
+  };
 
-  $('galleryBtn').addEventListener('click', () => $('galleryInput').click());
-  $('cameraInput').addEventListener('change', (e) => handleFileSelected(e.target.files?.[0]));
-  $('galleryInput').addEventListener('change', (e) => handleFileSelected(e.target.files?.[0]));
+  on('cameraBtn', 'click', openLiveCamera);
+  on('closeCameraBtn', 'click', closeLiveCamera);
+  on('shutterBtn', 'click', captureFromLiveCamera);
 
-  $('saveSheetsBtn').addEventListener('click', () => handleSaveToSheets(false));
+  on('galleryBtn', 'click', () => $('galleryInput')?.click());
+  on('cameraInput', 'change', (e) => handleFileSelected(e.target.files?.[0]));
+  on('galleryInput', 'change', (e) => handleFileSelected(e.target.files?.[0]));
+
+  on('saveSheetsBtn', 'click', () => handleSaveToSheets(false));
 
   // 결과 이미지 탭 전환 (마스크 / 크롭)
   document.querySelectorAll('.tab-btn').forEach((btn) => {
@@ -774,13 +779,13 @@ function bindEvents() {
   });
 
   // 설정 모달
-  $('settingsBtn').addEventListener('click', openSettingsModal);
-  $('closeSettingsBtn').addEventListener('click', closeSettingsModal);
-  $('settingsModal').addEventListener('click', (e) => {
+  on('settingsBtn', 'click', openSettingsModal);
+  on('closeSettingsBtn', 'click', closeSettingsModal);
+  on('settingsModal', 'click', (e) => {
     if (e.target === $('settingsModal')) closeSettingsModal();
   });
 
-  $('saveSettingsBtn').addEventListener('click', () => {
+  on('saveSettingsBtn', 'click', () => {
     saveSheetsConfig({
       url: $('sheetsUrlInput').value,
       autoSave: $('autoSaveToggle').checked,
@@ -789,7 +794,7 @@ function bindEvents() {
     showToast('구글 시트 연동 설정이 저장되었습니다.', 'success');
   });
 
-  $('testSheetsBtn').addEventListener('click', async () => {
+  on('testSheetsBtn', 'click', async () => {
     const url = $('sheetsUrlInput').value.trim();
     const btn = $('testSheetsBtn');
     btn.disabled = true;
@@ -812,8 +817,19 @@ window.__ELECTRO3_APP__ = {
   runPipelineOnImage,
 };
 
-document.addEventListener('DOMContentLoaded', () => {
-  bindEvents();
-  restoreLastScreen();
-  initEngine();
-});
+function bootApp() {
+  try {
+    bindEvents();
+    restoreLastScreen();
+    initEngine();
+  } catch (err) {
+    console.error('앱 초기화 오류:', err);
+    setEngineStatus(`초기화 오류: ${err?.message || err}`, false, true);
+  }
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', bootApp);
+} else {
+  bootApp();
+}
