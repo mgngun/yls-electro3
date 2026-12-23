@@ -5,10 +5,10 @@
  * - 검사 완료 시 정상 결과 및 오류 원인 무음 자동 구글 시트 저장
  * - 새로고침 시 마지막 검사 결과 화면 그대로 복원
  */
-import { CATEGORIES, ERROR_MESSAGES } from './config.js?v=20261224c';
-import { detectBlackBox } from './black_box.js?v=20261224c';
-import { analyzeStrip } from './strip.js?v=20261224c';
-import { parseTrainingCsv, estimateLevels } from './estimate.js?v=20261224c';
+import { CATEGORIES, ERROR_MESSAGES } from './config.js?v=20261224e';
+import { detectBlackBox } from './black_box.js?v=20261224e';
+import { analyzeStrip } from './strip.js?v=20261224e';
+import { parseTrainingCsv, estimateLevels } from './estimate.js?v=20261224e';
 import {
   getSheetsConfig,
   saveSheetsConfig,
@@ -17,7 +17,7 @@ import {
   testGoogleSheetsConnection,
   loadHistory,
   appendHistory,
-} from './sheets.js?v=20261224c';
+} from './sheets.js?v=20261224e';
 
 const DISPLAY_ORDER = ['calcium', 'sodium', 'chloride'];
 const MAX_INPUT_DIM = 2400; // 초대형 모바일 사진 OOM 방지 (일반 사진은 원본 유지)
@@ -199,7 +199,7 @@ async function initEngine() {
     state.templateGray = tmplGray;
 
     state.ready = true;
-    setEngineStatus('분석 준비 완료 (로컬 내장 엔진)', true);
+    setEngineStatus('분석 준비 완료 (로컬 내장 엔진 · v24e)', true);
   } catch (err) {
     console.error(err);
     setEngineStatus('엔진 초기화 실패', false, true);
@@ -223,7 +223,7 @@ export function runPipelineOnImage(img) {
   try {
     bboxRes = detectBlackBox(cv, window.jsQR, inputBgr, templateGray, 0.01);
     if (!bboxRes.success) {
-      return { success: false, error: bboxRes.error || 'QR_BBOX' };
+      return { success: false, error: bboxRes.error || 'QR_BBOX', detail: bboxRes.detail || '' };
     }
 
     const stripRes = analyzeStrip(cv, bboxRes.bbox, bboxRes.roi);
@@ -407,8 +407,6 @@ function restoreLastScreen() {
     state.currentScreen = saved;
     if (saved.type === 'result' && saved.record) {
       renderResultScreen(saved);
-    } else if (saved.type === 'error' && saved.record) {
-      renderErrorScreen(saved);
     }
   } catch (err) {
     console.warn('이전 결과 화면 복원 실패:', err);
@@ -495,7 +493,7 @@ async function analyzeImageElement(img) {
         userMemo,
         record: errorRecord,
       };
-      persistLastScreen(screenData);
+      state.currentScreen = screenData;
       renderErrorScreen(screenData);
 
       await autoSyncErrorRecord(errorRecord);
@@ -552,7 +550,7 @@ async function analyzeImageElement(img) {
       userMemo,
       record: errorRecord,
     };
-    persistLastScreen(screenData);
+    state.currentScreen = screenData;
     renderErrorScreen(screenData);
     await autoSyncErrorRecord(errorRecord);
   } finally {
@@ -732,8 +730,8 @@ async function openLiveCamera() {
     const stream = await navigator.mediaDevices.getUserMedia({
       video: {
         facingMode: { ideal: 'environment' },
-        width: { ideal: 1920 },
-        height: { ideal: 1080 },
+        width: { ideal: 2560 },
+        height: { ideal: 1440 },
       },
       audio: false,
     });
