@@ -557,15 +557,15 @@ body {
 
 .camera-guide-text {
   position: absolute;
-  top: calc(13.5% + env(safe-area-inset-top, 0px) * 0.3);
+  top: 11%;
   left: 0;
   right: 0;
   z-index: 10;
   text-align: center;
   color: #ffffff;
-  font-size: clamp(1rem, 4.3vw, 1.18rem);
+  font-size: clamp(0.98rem, 4.1vw, 1.15rem);
   font-weight: 700;
-  line-height: 1.48;
+  line-height: 1.45;
   letter-spacing: -0.02em;
   pointer-events: none;
   padding: 0 24px;
@@ -575,7 +575,7 @@ body {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: calc(34px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(22px + env(safe-area-inset-bottom, 0px));
   z-index: 10;
   display: flex;
   justify-content: center;
