@@ -5,10 +5,10 @@
  * - 검사 완료 시 정상 결과 및 오류 원인 무음 자동 구글 시트 저장
  * - 새로고침 시 마지막 검사 결과 화면 그대로 복원
  */
-import { CATEGORIES, ERROR_MESSAGES } from './config.js?v=20261223b';
-import { detectBlackBox } from './black_box.js?v=20261223b';
-import { analyzeStrip } from './strip.js?v=20261223b';
-import { parseTrainingCsv, estimateLevels } from './estimate.js?v=20261223b';
+import { CATEGORIES, ERROR_MESSAGES } from './config.js?v=20261223c';
+import { detectBlackBox } from './black_box.js?v=20261223c';
+import { analyzeStrip } from './strip.js?v=20261223c';
+import { parseTrainingCsv, estimateLevels } from './estimate.js?v=20261223c';
 import {
   getSheetsConfig,
   saveSheetsConfig,
@@ -17,7 +17,7 @@ import {
   testGoogleSheetsConnection,
   loadHistory,
   appendHistory,
-} from './sheets.js?v=20261223b';
+} from './sheets.js?v=20261223c';
 
 const DISPLAY_ORDER = ['calcium', 'sodium', 'chloride'];
 const MAX_INPUT_DIM = 2400; // 초대형 모바일 사진 OOM 방지 (일반 사진은 원본 유지)
@@ -632,6 +632,73 @@ async function handleSaveToSheets(isAuto = false) {
 // =============================================================================
 // 전체화면 가이드 촬영 카메라 (getUserMedia + 사다리꼴 가이드)
 // =============================================================================
+const GUIDE_ASPECT_H_OVER_TOPW = 1.783; // 기준 이미지 실측 세로/상단가로 비율
+const GUIDE_TAPER_BOTW_OVER_TOPW = 0.822; // 기준 이미지 실측 하단/상단 테이퍼 비율
+
+function updateCameraGuideGeometry() {
+  const modal = $('cameraModal');
+  if (!modal || modal.classList.contains('hidden')) return;
+
+  const stage = modal.querySelector('.camera-stage');
+  const svg = $('cameraMaskSvg');
+  const path = $('cameraMaskPath');
+  const poly = $('cameraMaskPoly');
+  const guideText = modal.querySelector('.camera-guide-text');
+  const controls = modal.querySelector('.camera-controls');
+  if (!stage || !svg || !path || !poly) return;
+
+  const W = stage.clientWidth;
+  const H = stage.clientHeight;
+  if (W <= 0 || H <= 0) return;
+
+  // 상단 안내문구(약 21.5%)와 하단 셔터 버튼(약 120px) 사이에 정확한 종횡비로 사다리꼴 배치
+  const topReserve = Math.max(122, H * 0.22);
+  const bottomReserve = Math.max(118, H * 0.195);
+  const maxBoxH = Math.max(200, H - topReserve - bottomReserve);
+  const maxTopW = W * 0.72;
+
+  let boxH = maxBoxH;
+  let topW = boxH / GUIDE_ASPECT_H_OVER_TOPW;
+  if (topW > maxTopW) {
+    topW = maxTopW;
+    boxH = topW * GUIDE_ASPECT_H_OVER_TOPW;
+  }
+  const botW = topW * GUIDE_TAPER_BOTW_OVER_TOPW;
+
+  const cx = W / 2;
+  const topY = topReserve + (maxBoxH - boxH) / 2;
+  const botY = topY + boxH;
+
+  const tlX = cx - topW / 2;
+  const trX = cx + topW / 2;
+  const blX = cx - botW / 2;
+  const brX = cx + botW / 2;
+
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  path.setAttribute(
+    'd',
+    `M0 0 H${W} V${H} H0 Z M${tlX.toFixed(1)} ${topY.toFixed(1)} H${trX.toFixed(1)} L${brX.toFixed(1)} ${botY.toFixed(1)} H${blX.toFixed(1)} Z`
+  );
+  poly.setAttribute(
+    'points',
+    `${tlX.toFixed(1)},${topY.toFixed(1)} ${trX.toFixed(1)},${topY.toFixed(1)} ${brX.toFixed(1)},${botY.toFixed(1)} ${blX.toFixed(1)},${botY.toFixed(1)}`
+  );
+  poly.setAttribute('stroke-width', '5.5');
+
+  // 안내 문구를 흰선 바로 위(약 22px 간격)에 정렬
+  if (guideText) {
+    const textH = guideText.offsetHeight || 50;
+    guideText.style.top = `${Math.max(48, topY - textH - 20)}px`;
+  }
+  // 셔터 버튼을 하단 검은 영역 정중앙에 정렬
+  if (controls) {
+    const bottomSpace = H - botY;
+    const btnH = 78;
+    const bottomOffset = Math.max(18, (bottomSpace - btnH) / 2);
+    controls.style.bottom = `${bottomOffset}px`;
+  }
+}
+
 function stopCameraStream() {
   if (state.cameraStream) {
     state.cameraStream.getTracks().forEach((t) => t.stop());
@@ -687,6 +754,7 @@ async function openLiveCamera() {
     video.srcObject = stream;
     $('cameraModal').classList.remove('hidden');
     document.body.style.overflow = 'hidden';
+    requestAnimationFrame(() => updateCameraGuideGeometry());
     await video.play();
   } catch (err) {
     console.warn('실시간 카메라 열기 실패, 기본 카메라로 폴백:', err);
@@ -777,6 +845,9 @@ function bindEvents() {
   document.querySelectorAll('.tab-btn').forEach((btn) => {
     btn.addEventListener('click', () => setActivePreviewTab(btn.dataset.tab));
   });
+
+  window.addEventListener('resize', updateCameraGuideGeometry);
+  window.addEventListener('orientationchange', () => setTimeout(updateCameraGuideGeometry, 150));
 
   // 설정 모달
   on('settingsBtn', 'click', openSettingsModal);
