@@ -1,16 +1,15 @@
 /**
- * 구글 시트 DB 연동용 Google Apps Script
+ * 구글 시트 DB 연동용 Google Apps Script (v2: 정상 결과 + 오류 원인 자동 기록)
  *
- * [설치 방법]
- * 1. 결과를 저장할 구글 시트를 새로 만듭니다.
- * 2. 상단 메뉴에서 [확장 프로그램] -> [Apps Script] 를 클릭합니다.
- * 3. 기본 코드를 모두 지우고 이 파일의 내용을 그대로 붙여넣은 뒤 저장합니다.
- * 4. 우측 상단 [배포] -> [새 배포] 클릭:
- *    - 유형 선택: 웹 앱
- *    - 다음 사용자 권한으로 실행: 나
- *    - 액세스 권한이 있는 사용자: 모든 사용자
- * 5. [배포] 후 생성된 웹 앱 URL (https://script.google.com/macros/s/.../exec)을
- *    웹앱의 [설정] 화면에 붙여넣으면 바로 자동 저장됩니다!
+ * [최초 설치 방법]
+ * 1. 구글 시트 -> [확장 프로그램] -> [Apps Script]
+ * 2. 이 파일 전체를 붙여넣고 저장
+ * 3. [배포] -> [새 배포] -> 유형: 웹 앱 / 실행: 나 / 액세스: 모든 사용자 -> [배포]
+ *
+ * [이미 v1을 배포한 경우 업데이트 방법]
+ * 1. Apps Script 편집기에서 기존 코드를 이 코드로 교체 후 저장(Ctrl+S)
+ * 2. 우측 상단 [배포] -> [배포 관리] -> 연필(수정) 아이콘 클릭
+ * 3. 버전: [새 버전] 선택 -> [배포] 클릭 (기존 URL 그대로 유지됨!)
  */
 
 const SHEET_NAME = '측정결과';
@@ -31,6 +30,9 @@ const HEADERS = [
   'Na_RGB',
   'Cl_RGB',
   '메모',
+  '결과상태',
+  '오류코드',
+  '오류원인',
 ];
 
 function getOrCreateSheet() {
@@ -43,6 +45,11 @@ function getOrCreateSheet() {
     sheet.appendRow(HEADERS);
     sheet.getRange(1, 1, 1, HEADERS.length).setFontWeight('bold');
     sheet.setFrozenRows(1);
+  } else if (sheet.getLastColumn() < HEADERS.length) {
+    // 기존 15열 시트인 경우 우측에 결과상태/오류코드/오류원인 헤더 자동 추가
+    const startCol = sheet.getLastColumn() + 1;
+    const missing = HEADERS.slice(startCol - 1);
+    sheet.getRange(1, startCol, 1, missing.length).setValues([missing]).setFontWeight('bold');
   }
   return sheet;
 }
@@ -62,6 +69,10 @@ function doPost(e) {
       return `${Number(item.rgb.R).toFixed(1)}, ${Number(item.rgb.G).toFixed(1)}, ${Number(item.rgb.B).toFixed(1)}`;
     };
 
+    const status = data.status || (data.errorCode ? 'FAIL' : 'PASS');
+    const errorCode = data.errorCode || '';
+    const errorReason = data.errorReason || '';
+
     const row = [
       data.timestamp || Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss'),
       data.sampleId || '',
@@ -78,6 +89,9 @@ function doPost(e) {
       formatRgb(na),
       formatRgb(cl),
       data.memo || '',
+      status,
+      errorCode,
+      errorReason,
     ];
 
     sheet.appendRow(row);
@@ -94,6 +108,6 @@ function doPost(e) {
 
 function doGet() {
   return ContentService.createTextOutput(
-    JSON.stringify({ status: 'ok', service: 'urine-electro-3items-sheets-db' })
+    JSON.stringify({ status: 'ok', service: 'urine-electro-3items-sheets-db', version: 2 })
   ).setMimeType(ContentService.MimeType.JSON);
 }

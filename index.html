@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Cym-Electro3 전해질 3항목(Ca·Na·Cl) 소변검사 분석기</title>
   <link rel="stylesheet" href="./css/style.css" />
   <!-- 브라우저 내장 알고리즘 실행용 라이브러리 (서버 불필요) -->
@@ -14,7 +14,7 @@
     <header class="app-header">
       <div>
         <h1>Cym-Electro3 분석기</h1>
-        <p class="subtitle">Ca²⁺ · Na⁺ · Cl⁻ 3항목 로컬 분석 &amp; 구글 시트 기록</p>
+        <p class="subtitle">Ca²⁺ · Na⁺ · Cl⁻ 3항목 로컬 분석 &amp; 구글 시트 자동 기록</p>
       </div>
       <button id="settingsBtn" class="icon-btn" type="button">⚙️ 시트 설정</button>
     </header>
@@ -55,13 +55,16 @@
       <div class="capture-tips">
         • 소변 점적 후 과잉 소변을 제거하고 <strong>60초(±5초)</strong> 시점에 정면에서 촬영하세요.<br />
         • 카드의 <strong>QR 코드</strong>, 좌우 <strong>그레이스케일 10개 박스</strong>, 스트립 전체가 화면에 들어와야 합니다.<br />
-        • 모든 영상 분석은 별도 서버 없이 <strong>휴대폰 브라우저 내부</strong>에서 직접 수행됩니다.
+        • 검사 완료 시 <strong>정상 결과 및 오류 원인이 자동으로 구글 시트에 저장</strong>됩니다.
       </div>
     </section>
 
     <!-- 에러 표시 영역 -->
     <section id="errorSection" class="panel error-panel hidden">
-      <div id="errorCode" class="error-code"></div>
+      <div class="error-top">
+        <div id="errorCode" class="error-code"></div>
+        <span id="errorSyncBadge" class="sync-pill local">저장 대기</span>
+      </div>
       <p id="errorText" class="error-text"></p>
     </section>
 
@@ -111,6 +114,50 @@
     </section>
   </div>
 
+  <!-- 전체화면 가이드 촬영 화면 (첨부 디자인 동일 구현) -->
+  <div id="cameraModal" class="camera-modal hidden" role="dialog" aria-modal="true" aria-label="검사지 촬영 화면">
+    <div class="camera-stage">
+      <video id="cameraVideo" class="camera-video" autoplay playsinline muted></video>
+
+      <!-- 사다리꼴 흰선 밖은 완전 검은색 마스크, 안쪽만 카메라 영상 투과 -->
+      <svg class="camera-mask-svg" viewBox="0 0 360 800" preserveAspectRatio="none" aria-hidden="true">
+        <path
+          d="M0 0 H360 V800 H0 Z M58 188 H302 L284 600 H76 Z"
+          fill="#000000"
+          fill-rule="evenodd"
+        />
+        <polygon
+          points="58,188 302,188 284,600 76,600"
+          fill="none"
+          stroke="#ffffff"
+          stroke-width="5"
+          stroke-linejoin="miter"
+          vector-effect="non-scaling-stroke"
+        />
+      </svg>
+
+      <button id="closeCameraBtn" class="camera-close-btn" type="button" aria-label="촬영 닫기">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round">
+          <line x1="5" y1="5" x2="19" y2="19" />
+          <line x1="19" y1="5" x2="5" y2="19" />
+        </svg>
+      </button>
+
+      <div class="camera-guide-text">
+        <div>흰 선 안에</div>
+        <div>QR코드까지 들어오게 맞춰주세요</div>
+      </div>
+
+      <div class="camera-controls">
+        <button id="shutterBtn" class="shutter-btn" type="button" aria-label="촬영하기">
+          <span class="shutter-inner"></span>
+        </button>
+      </div>
+
+      <div id="cameraFlash" class="camera-flash"></div>
+    </div>
+  </div>
+
   <!-- 분석 중 오버레이 -->
   <div id="loadingOverlay" class="loading-overlay hidden">
     <div class="loading-card">
@@ -136,8 +183,8 @@
         />
       </div>
       <label class="checkbox-row">
-        <input id="autoSaveToggle" type="checkbox" />
-        <span>분석 완료 시 구글 시트에 자동 저장</span>
+        <input id="autoSaveToggle" type="checkbox" checked />
+        <span>검사 완료 시(오류 포함) 구글 시트에 자동 저장</span>
       </label>
       <div class="modal-actions">
         <button id="testSheetsBtn" class="btn btn-secondary" type="button">연결 테스트</button>
