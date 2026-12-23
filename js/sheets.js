@@ -12,7 +12,9 @@ const STORAGE_KEYS = {
 export function getSheetsConfig() {
   const savedUrl = (localStorage.getItem(STORAGE_KEYS.SHEETS_URL) || '').trim();
   const url = savedUrl || DEFAULT_GOOGLE_SHEETS_URL;
-  const autoSave = localStorage.getItem(STORAGE_KEYS.AUTO_SAVE) === 'true';
+  const autoSaveRaw = localStorage.getItem(STORAGE_KEYS.AUTO_SAVE);
+  // 기본값: 검사 완료(성공/오류 모두) 시 자동으로 구글 시트 저장
+  const autoSave = autoSaveRaw === null ? true : autoSaveRaw === 'true';
   return { url: url.trim(), autoSave };
 }
 
@@ -106,6 +108,9 @@ export function exportHistoryToCsv(history) {
   const headers = [
     '측정일시',
     '샘플ID',
+    '결과상태',
+    '오류코드',
+    '오류원인',
     'Ca_레벨',
     'Ca_판정값',
     'Ca_농도',
@@ -126,6 +131,9 @@ export function exportHistoryToCsv(history) {
     return [
       item.timestamp,
       item.sampleId || '',
+      item.status || (item.errorCode ? 'FAIL' : 'PASS'),
+      item.errorCode || '',
+      item.errorReason || '',
       ca.level ?? '',
       ca.grade || '',
       ca.concentration || '',
