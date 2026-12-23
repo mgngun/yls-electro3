@@ -389,11 +389,18 @@ body {
   background: #fef2f2;
 }
 
+.error-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
 .error-code {
-  font-size: 0.82rem;
+  font-size: 0.84rem;
   font-weight: 700;
   color: var(--danger);
-  margin-bottom: 4px;
 }
 
 .error-text {
@@ -420,6 +427,11 @@ body {
   background: #f8fafc;
 }
 
+.history-item.is-error {
+  border-color: #fecaca;
+  background: #fef2f2;
+}
+
 .history-top {
   display: flex;
   justify-content: space-between;
@@ -437,6 +449,7 @@ body {
   font-weight: 700;
   padding: 2px 8px;
   border-radius: 999px;
+  white-space: nowrap;
 }
 
 .sync-pill.synced {
@@ -447,6 +460,11 @@ body {
 .sync-pill.local {
   background: #e2e8f0;
   color: #475569;
+}
+
+.sync-pill.error {
+  background: #fee2e2;
+  color: #991b1b;
 }
 
 .history-sample {
@@ -462,11 +480,146 @@ body {
   font-size: 0.82rem;
 }
 
+.history-error-msg {
+  font-size: 0.82rem;
+  color: #991b1b;
+  font-weight: 600;
+}
+
 .empty-state {
   text-align: center;
   color: var(--muted);
   font-size: 0.86rem;
   padding: 18px 0;
+}
+
+/* ============================================================================
+   전체화면 가이드 촬영 화면 (첨부 디자인 동일 구현)
+   ============================================================================ */
+.camera-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 250;
+  background: #000000;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+  display: flex;
+  justify-content: center;
+}
+
+.camera-stage {
+  position: relative;
+  width: 100%;
+  max-width: 480px;
+  height: 100%;
+  background: #000000;
+  overflow: hidden;
+}
+
+.camera-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #000000;
+}
+
+.camera-mask-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.camera-close-btn {
+  position: absolute;
+  top: calc(16px + env(safe-area-inset-top, 0px));
+  right: 16px;
+  z-index: 10;
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+}
+
+.camera-close-btn:active {
+  opacity: 0.6;
+}
+
+.camera-guide-text {
+  position: absolute;
+  top: calc(13.5% + env(safe-area-inset-top, 0px) * 0.3);
+  left: 0;
+  right: 0;
+  z-index: 10;
+  text-align: center;
+  color: #ffffff;
+  font-size: clamp(1rem, 4.3vw, 1.18rem);
+  font-weight: 700;
+  line-height: 1.48;
+  letter-spacing: -0.02em;
+  pointer-events: none;
+  padding: 0 24px;
+}
+
+.camera-controls {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(34px + env(safe-area-inset-bottom, 0px));
+  z-index: 10;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.shutter-btn {
+  width: 78px;
+  height: 78px;
+  border-radius: 50%;
+  background: transparent;
+  border: 3.5px solid #ffffff;
+  padding: 5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.1s ease;
+}
+
+.shutter-btn:active {
+  transform: scale(0.93);
+}
+
+.shutter-inner {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: #ffffff;
+  display: block;
+}
+
+.camera-flash {
+  position: absolute;
+  inset: 0;
+  background: #ffffff;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 20;
+  transition: opacity 0.18s ease-out;
+}
+
+.camera-flash.active {
+  opacity: 0.75;
 }
 
 /* Loading overlay */
@@ -477,7 +630,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 100;
+  z-index: 300;
   backdrop-filter: blur(2px);
 }
 
@@ -514,7 +667,7 @@ body {
   align-items: center;
   justify-content: center;
   padding: 16px;
-  z-index: 200;
+  z-index: 260;
 }
 
 .modal-card {
@@ -581,7 +734,7 @@ body {
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.2s ease, transform 0.2s ease;
-  z-index: 300;
+  z-index: 350;
   max-width: 90%;
   text-align: center;
 }
