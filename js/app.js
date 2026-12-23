@@ -104,20 +104,58 @@ function imageToBgrMat(cv, img, maxDim = MAX_INPUT_DIM) {
 
 function waitForOpenCv() {
   return new Promise((resolve, reject) => {
-    const timeout = setTimeout(() => reject(new Error('OpenCV.js 로딩 시간 초과')), 45000);
-    const check = () => {
-      if (window.cv && typeof window.cv.Mat === 'function') {
-        clearTimeout(timeout);
-        resolve(window.cv);
-      } else if (window.cv && window.cv.onRuntimeInitialized !== undefined) {
-        window.cv.onRuntimeInitialized = () => {
-          clearTimeout(timeout);
-          resolve(window.cv);
-        };
-      } else {
-        setTimeout(check, 100);
-      }
+    const timeout = setTimeout(
+      () => reject(new Error('OpenCV.js 로딩 시간 초과 (네트워크 상태를 확인해 주세요)')),
+      60000
+    );
+    let settled = false;
+
+    const finish = (cvObj) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      // 중요: OpenCV.js 4.8의 Module 객체는 초기화 완료 후에도 .then 메서드를 유지하므로
+      // resolve(cvObj)로 직접 넘기면 JS Promise 언래핑 무한 루프(페이지 멈춤)가 발생합니다.
+      // state.cv에 직접 보관하고 원시값(true)만 resolve 합니다.
+      state.cv = cvObj;
+      resolve(true);
     };
+
+    const check = () => {
+      if (settled) return;
+      const raw = window.cv;
+      if (!raw) {
+        setTimeout(check, 100);
+        return;
+      }
+
+      if (typeof raw.Mat === 'function') {
+        finish(raw);
+        return;
+      }
+
+      if (raw instanceof Promise) {
+        raw.then((resolvedCv) => finish(resolvedCv)).catch(reject);
+        return;
+      }
+
+      const prev = raw.onRuntimeInitialized;
+      raw.onRuntimeInitialized = () => {
+        if (typeof prev === 'function') prev();
+        finish(raw);
+      };
+
+      const poll = () => {
+        if (settled) return;
+        if (typeof raw.Mat === 'function') {
+          finish(raw);
+        } else {
+          setTimeout(poll, 100);
+        }
+      };
+      setTimeout(poll, 100);
+    };
+
     check();
   });
 }
@@ -125,8 +163,8 @@ function waitForOpenCv() {
 async function initEngine() {
   try {
     setEngineStatus('분석 엔진(OpenCV) 로딩 중...');
-    const cv = await waitForOpenCv();
-    state.cv = cv;
+    await waitForOpenCv();
+    const cv = state.cv;
 
     setEngineStatus('템플릿 및 학습 데이터 로딩 중...');
     const [templateImg, csvResp] = await Promise.all([
