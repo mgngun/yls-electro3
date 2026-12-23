@@ -63,7 +63,7 @@
     <section id="errorSection" class="panel error-panel hidden">
       <div class="error-top">
         <div id="errorCode" class="error-code"></div>
-        <span id="errorSyncBadge" class="sync-pill local">저장 대기</span>
+        <span id="errorSyncBadge" class="sync-pill local hidden"></span>
       </div>
       <p id="errorText" class="error-text"></p>
     </section>
@@ -93,24 +93,9 @@
         <a id="downloadMaskBtn" class="btn btn-ghost" href="#" download>마스크 이미지 저장</a>
       </div>
 
-      <button id="saveSheetsBtn" class="btn btn-success" type="button">
+      <button id="saveSheetsBtn" class="btn btn-success hidden" type="button">
         구글 시트에 저장
       </button>
-    </section>
-
-    <!-- 최근 측정 기록 (로컬 백업) -->
-    <section class="panel">
-      <div class="panel-header">
-        <div>
-          <span class="panel-title">3. 최근 측정 기록</span>
-          <span id="historyCount" class="panel-sub" style="margin-left: 6px;">0건</span>
-        </div>
-        <div class="history-actions">
-          <button id="exportCsvBtn" class="btn btn-ghost" type="button">CSV 내보내기</button>
-          <button id="clearHistoryBtn" class="btn btn-ghost" type="button">비우기</button>
-        </div>
-      </div>
-      <div id="historyList" class="history-list"></div>
     </section>
   </div>
 
