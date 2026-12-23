@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Cym-Electro3 전해질 3항목(Ca·Na·Cl) 소변검사 분석기</title>
-  <link rel="stylesheet" href="./css/style.css" />
+  <link rel="stylesheet" href="./css/style.css?v=20261223b" />
   <!-- 브라우저 내장 알고리즘 실행용 라이브러리 (서버 불필요) -->
   <script defer src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
   <script async src="https://docs.opencv.org/4.8.0/opencv.js"></script>
@@ -185,6 +185,15 @@
 
   <div id="toast" class="toast"></div>
 
-  <script type="module" src="./js/app.js"></script>
+  <script>
+    if (window.location.protocol === 'file:') {
+      var el = document.getElementById('engineStatus');
+      if (el) {
+        el.textContent = '파일(file://)로 직접 열면 실행 불가 — http://localhost 또는 GitHub 주소로 열어주세요';
+        el.className = 'status-pill error';
+      }
+    }
+  </script>
+  <script type="module" src="./js/app.js?v=20261223b"></script>
 </body>
 </html>
