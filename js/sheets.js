@@ -10,7 +10,8 @@ const STORAGE_KEYS = {
 };
 
 export function getSheetsConfig() {
-  const url = localStorage.getItem(STORAGE_KEYS.SHEETS_URL) ?? DEFAULT_GOOGLE_SHEETS_URL;
+  const savedUrl = (localStorage.getItem(STORAGE_KEYS.SHEETS_URL) || '').trim();
+  const url = savedUrl || DEFAULT_GOOGLE_SHEETS_URL;
   const autoSave = localStorage.getItem(STORAGE_KEYS.AUTO_SAVE) === 'true';
   return { url: url.trim(), autoSave };
 }

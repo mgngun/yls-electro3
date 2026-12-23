@@ -122,8 +122,8 @@ export const LEVEL_MAP = {
   },
 };
 
-// 기본 Google Apps Script 웹 앱 URL (앱 내 설정 화면에서도 직접 입력/저장 가능)
-export const DEFAULT_GOOGLE_SHEETS_URL = '';
+// 기본 Google Apps Script 웹 앱 URL (앱 내 설정 화면에서도 변경 가능)
+export const DEFAULT_GOOGLE_SHEETS_URL = 'https://script.google.com/macros/s/AKfycbzXp4SfZHeBP6rDhOb1xmhgsr0QqYQtB88w58VVCk7x_BqvQlGZij8S17iQYonkwWcn/exec';
 
 export const ERROR_MESSAGES = {
   QR_BBOX: 'QR 코드 또는 검사 카드(블랙박스)를 인식하지 못했습니다. 카드 전체가 선명하게 보이도록 다시 촬영해 주세요.',
