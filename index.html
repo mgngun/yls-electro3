@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Cym-Electro3 전해질 3항목(Ca·Na·Cl) 소변검사 분석기</title>
-  <link rel="stylesheet" href="./css/style.css?v=20261223b" />
+  <link rel="stylesheet" href="./css/style.css?v=20261223c" />
   <!-- 브라우저 내장 알고리즘 실행용 라이브러리 (서버 불필요) -->
   <script defer src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
   <script async src="https://docs.opencv.org/4.8.0/opencv.js"></script>
@@ -104,20 +104,21 @@
     <div class="camera-stage">
       <video id="cameraVideo" class="camera-video" autoplay playsinline muted></video>
 
-      <!-- 사다리꼴 흰선 밖은 완전 검은색 마스크, 안쪽만 카메라 영상 투과 -->
-      <svg class="camera-mask-svg" viewBox="0 0 360 800" preserveAspectRatio="none" aria-hidden="true">
+      <!-- 사다리꼴 흰선 밖은 완전 검은색 마스크, 안쪽만 카메라 영상 투과 (실제 기기 해상도에 맞춰 비율 유지) -->
+      <svg id="cameraMaskSvg" class="camera-mask-svg" viewBox="0 0 360 800" preserveAspectRatio="none" aria-hidden="true">
         <path
-          d="M0 0 H360 V800 H0 Z M58 188 H302 L284 600 H76 Z"
+          id="cameraMaskPath"
+          d="M0 0 H360 V800 H0 Z M65 178 H295 L275 622 H85 Z"
           fill="#000000"
           fill-rule="evenodd"
         />
         <polygon
-          points="58,188 302,188 284,600 76,600"
+          id="cameraMaskPoly"
+          points="65,178 295,178 275,622 85,622"
           fill="none"
           stroke="#ffffff"
-          stroke-width="5"
+          stroke-width="6"
           stroke-linejoin="miter"
-          vector-effect="non-scaling-stroke"
         />
       </svg>
 
@@ -194,6 +195,6 @@
       }
     }
   </script>
-  <script type="module" src="./js/app.js?v=20261223b"></script>
+  <script type="module" src="./js/app.js?v=20261223c"></script>
 </body>
 </html>
