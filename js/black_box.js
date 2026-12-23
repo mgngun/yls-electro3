@@ -1,5 +1,9 @@
 /**
- * 블랙박스 / QR / ROI 인식 모듈 (urine_strip/black_box.py 1:1 JS 포팅)
+ * 블랙박스 / QR / ROI 인식 모듈 (urine_strip/black_box.py 1:1 JS 포팅 + 모바일 카메라 보강)
+ * - 1순위: QR 코드 디코딩(jsQR + 확대/샤프닝/적응형 이진화) + ROI 템플릿 매칭(>= 0.85)
+ * - 2순위(모바일 저해상도/미세 흔들림 폴백): QR이 작아 디코딩이 안 되어도
+ *   ROI 템플릿 유사도(>= 0.90)가 높고, 정방향이 역방향보다 명확히 우세하며,
+ *   우측 상단 QR 영역에 실제 패턴(표준편차 > 20)이 존재하면 정상 카드로 인식
  */
 import { BBOX_POINTS, ROI_SIZE, QR_CENTERS, QR_SIZE } from './config.js';
 import { sortPoints, dist2D } from './math_utils.js';
@@ -10,7 +14,7 @@ function decodeQrFromGray(cv, jsQR, grayMat) {
     cv.cvtColor(grayMat, rgba, cv.COLOR_GRAY2RGBA);
     const clamped = new Uint8ClampedArray(rgba.data);
     const decoded = jsQR(clamped, rgba.cols, rgba.rows, {
-      inversionAttempts: 'dontInvert',
+      inversionAttempts: 'attemptBoth',
     });
     return decoded && decoded.data ? decoded.data : '';
   } finally {
@@ -18,53 +22,89 @@ function decodeQrFromGray(cv, jsQR, grayMat) {
   }
 }
 
-function testQr(cv, jsQR, roiBgr, centers, size) {
-  const gray = new cv.Mat();
+function measureGrayStd(grayMat) {
+  const data = grayMat.data;
+  const n = data.length;
+  if (n === 0) return 0;
+  let sum = 0;
+  for (let i = 0; i < n; i++) sum += data[i];
+  const mean = sum / n;
+  let v = 0;
+  for (let i = 0; i < n; i++) {
+    const d = data[i] - mean;
+    v += d * d;
+  }
+  return Math.sqrt(v / n);
+}
+
+function testQr(cv, jsQR, roiGray, centers, size) {
+  const h = roiGray.rows;
+  const w = roiGray.cols;
+  // 약간의 원근 오차를 고려해 QR 탐색 영역을 1.2배 여유 있게 크롭
+  const hw = (size[0] * 1.2) / 2;
+  const hh = (size[1] * 1.2) / 2;
+  const [xc, yc] = centers;
+
+  const x0 = Math.trunc(Math.max(xc - hw, 0));
+  const y0 = Math.trunc(Math.max(yc - hh, 0));
+  const x1 = Math.trunc(Math.min(xc + hw, w));
+  const y1 = Math.trunc(Math.min(yc + hh, h));
+  if (x1 <= x0 || y1 <= y0) return { code: '', qrStd: 0 };
+
+  const rect = new cv.Rect(x0, y0, x1 - x0, y1 - y0);
+  const baseArea = roiGray.roi(rect);
+  const qrStd = measureGrayStd(baseArea);
+
   try {
-    cv.cvtColor(roiBgr, gray, cv.COLOR_BGR2GRAY);
-    const h = gray.rows;
-    const w = gray.cols;
-    const hw = size[0] / 2;
-    const hh = size[1] / 2;
-    const [xc, yc] = centers;
-
-    const x0 = Math.trunc(Math.max(xc - hw, 0));
-    const y0 = Math.trunc(Math.max(yc - hh, 0));
-    const x1 = Math.trunc(Math.min(xc + hw, w));
-    const y1 = Math.trunc(Math.min(yc + hh, h));
-    if (x1 <= x0 || y1 <= y0) return '';
-
-    const rect = new cv.Rect(x0, y0, x1 - x0, y1 - y0);
-    const baseArea = gray.roi(rect);
-
-    try {
-      for (const ksize of [1, 3, 5, 7, 9]) {
-        const area = new cv.Mat();
-        const binary = new cv.Mat();
-        try {
-          if (ksize > 1) {
-            cv.medianBlur(baseArea, area, ksize);
-          } else {
-            baseArea.copyTo(area);
-          }
-
-          let code = decodeQrFromGray(cv, jsQR, area);
-          if (code.length > 0) return code;
-
-          cv.threshold(area, binary, 0, 255, cv.THRESH_BINARY | cv.THRESH_OTSU);
-          code = decodeQrFromGray(cv, jsQR, binary);
-          if (code.length > 0) return code;
-        } finally {
-          area.delete();
-          binary.delete();
+    // 1) 원본 + medianBlur + Otsu 시도
+    for (const ksize of [1, 3, 5]) {
+      const area = new cv.Mat();
+      const binary = new cv.Mat();
+      try {
+        if (ksize > 1) {
+          cv.medianBlur(baseArea, area, ksize);
+        } else {
+          baseArea.copyTo(area);
         }
+
+        let code = decodeQrFromGray(cv, jsQR, area);
+        if (code.length > 0) return { code, qrStd };
+
+        cv.threshold(area, binary, 0, 255, cv.THRESH_BINARY | cv.THRESH_OTSU);
+        code = decodeQrFromGray(cv, jsQR, binary);
+        if (code.length > 0) return { code, qrStd };
+      } finally {
+        area.delete();
+        binary.delete();
       }
-      return '';
-    } finally {
-      baseArea.delete();
     }
+
+    // 2) 작은/살짝 흐린 QR 대응: 2배 확대 + 샤프닝 + 적응형 이진화 시도
+    const up = new cv.Mat();
+    const gblur = new cv.Mat();
+    const sharp = new cv.Mat();
+    const adap = new cv.Mat();
+    try {
+      cv.resize(baseArea, up, new cv.Size(baseArea.cols * 2, baseArea.rows * 2), 0, 0, cv.INTER_CUBIC);
+      cv.GaussianBlur(up, gblur, new cv.Size(0, 0), 1.8);
+      cv.addWeighted(up, 1.7, gblur, -0.7, 0, sharp);
+
+      let code = decodeQrFromGray(cv, jsQR, sharp);
+      if (code.length > 0) return { code, qrStd };
+
+      cv.adaptiveThreshold(sharp, adap, 255, cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY, 31, 6);
+      code = decodeQrFromGray(cv, jsQR, adap);
+      if (code.length > 0) return { code, qrStd };
+    } finally {
+      up.delete();
+      gblur.delete();
+      sharp.delete();
+      adap.delete();
+    }
+
+    return { code: '', qrStd };
   } finally {
-    gray.delete();
+    baseArea.delete();
   }
 }
 
@@ -72,7 +112,7 @@ function testQr(cv, jsQR, roiBgr, centers, size) {
  * 입력 BGR cv.Mat에서 블랙박스/QR/ROI를 추출합니다.
  * 반환되는 roi, bbox, crop Mat은 호출자가 사용 후 .delete() 해야 합니다.
  */
-export function detectBlackBox(cv, jsQR, inputBgr, templateGray, minAreaRatio = 0.01) {
+export function detectBlackBox(cv, jsQR, inputBgr, templateGray, minAreaRatio = 0.008) {
   const startTime = performance.now();
   const points = sortPoints(BBOX_POINTS);
   const dstPtsMat = cv.matFromArray(4, 1, cv.CV_32FC2, [
@@ -82,7 +122,7 @@ export function detectBlackBox(cv, jsQR, inputBgr, templateGray, minAreaRatio = 
     points[3][0], points[3][1],
   ]);
 
-  let bgr = new cv.Mat();
+  const bgr = new cv.Mat();
   const gray = new cv.Mat();
   const blur = new cv.Mat();
 
@@ -91,6 +131,13 @@ export function detectBlackBox(cv, jsQR, inputBgr, templateGray, minAreaRatio = 
   let bestBboxPoints = null;
   let bestQr = '';
   let bestMatching = 0;
+
+  // QR이 미세하게 흐려 디코딩이 실패한 경우를 위한 고정밀 템플릿 매칭 폴백 후보
+  let fbRoi = null;
+  let fbBbox = null;
+  let fbPoints = null;
+  let fbMatching = 0;
+  let globalMaxMatch = 0;
 
   try {
     if (inputBgr.rows < inputBgr.cols) {
@@ -149,6 +196,8 @@ export function detectBlackBox(cv, jsQR, inputBgr, templateGray, minAreaRatio = 
               }
               const pt1 = [pt0[2], pt0[3], pt0[0], pt0[1]];
 
+              // 두 방향(0°, 180°)의 템플릿 유사도를 모두 계산해 비교
+              const candidates = [];
               for (const pts of [pt0, pt1]) {
                 const srcPtsMat = cv.matFromArray(4, 1, cv.CV_32FC2, [
                   pts[0][0], pts[0][1],
@@ -158,39 +207,74 @@ export function detectBlackBox(cv, jsQR, inputBgr, templateGray, minAreaRatio = 
                 ]);
                 const M = cv.getPerspectiveTransform(srcPtsMat, dstPtsMat);
                 const roi = new cv.Mat();
+                const roiGray = new cv.Mat();
+                const res = new cv.Mat();
                 try {
                   cv.warpPerspective(bgr, roi, M, roiCvSize);
-                  const qr = testQr(cv, jsQR, roi, QR_CENTERS, QR_SIZE);
+                  cv.cvtColor(roi, roiGray, cv.COLOR_BGR2GRAY);
+                  cv.matchTemplate(roiGray, templateGray, res, cv.TM_CCORR_NORMED);
+                  const { maxVal } = cv.minMaxLoc(res);
+                  if (maxVal > globalMaxMatch) globalMaxMatch = maxVal;
 
-                  if (qr.length > 0) {
-                    const roiGray = new cv.Mat();
-                    const res = new cv.Mat();
-                    try {
-                      cv.cvtColor(roi, roiGray, cv.COLOR_BGR2GRAY);
-                      cv.matchTemplate(roiGray, templateGray, res, cv.TM_CCORR_NORMED);
-                      const { maxVal } = cv.minMaxLoc(res);
-
-                      if (maxVal > maxMatching) {
-                        maxMatching = maxVal;
-                        if (iterRoi) iterRoi.delete();
-                        if (iterBbox) iterBbox.delete();
-                        iterRoi = roi.clone();
-                        const sub = roi.roi(bboxRect);
-                        iterBbox = sub.clone();
-                        sub.delete();
-                        iterPts = pts;
-                        iterQr = qr;
-                      }
-                    } finally {
-                      roiGray.delete();
-                      res.delete();
-                    }
+                  // 템플릿 유사도가 일정 이상일 때만 무거운 QR 디코딩 실행 (속도 최적화)
+                  let qr = '';
+                  let qrStd = 0;
+                  if (maxVal >= 0.80) {
+                    const qrRes = testQr(cv, jsQR, roiGray, QR_CENTERS, QR_SIZE);
+                    qr = qrRes.code;
+                    qrStd = qrRes.qrStd;
                   }
+
+                  candidates.push({ pts, maxVal, qr, qrStd, roi: roi.clone() });
                 } finally {
                   srcPtsMat.delete();
                   M.delete();
                   roi.delete();
+                  roiGray.delete();
+                  res.delete();
                 }
+              }
+
+              try {
+                // 1순위: QR 코드가 정상 디코딩된 후보
+                for (const c of candidates) {
+                  if (c.qr.length > 0 && c.maxVal > maxMatching) {
+                    maxMatching = c.maxVal;
+                    if (iterRoi) iterRoi.delete();
+                    if (iterBbox) iterBbox.delete();
+                    iterRoi = c.roi.clone();
+                    const sub = c.roi.roi(bboxRect);
+                    iterBbox = sub.clone();
+                    sub.delete();
+                    iterPts = c.pts;
+                    iterQr = c.qr;
+                  }
+                }
+
+                // 2순위 폴백: QR이 살짝 흐려 디코딩 실패했지만 템플릿 유사도가 매우 높고
+                // 정방향이 역방향(180°)보다 명확히 우세하며 QR 위치에 패턴(std > 20)이 있는 경우
+                if (candidates.length === 2) {
+                  const [c0, c1] = candidates;
+                  const winner = c0.maxVal >= c1.maxVal ? c0 : c1;
+                  const loser = c0.maxVal >= c1.maxVal ? c1 : c0;
+                  if (
+                    winner.maxVal >= 0.895 &&
+                    winner.maxVal - loser.maxVal >= 0.015 &&
+                    winner.qrStd >= 20 &&
+                    winner.maxVal > fbMatching
+                  ) {
+                    fbMatching = winner.maxVal;
+                    if (fbRoi) fbRoi.delete();
+                    if (fbBbox) fbBbox.delete();
+                    fbRoi = winner.roi.clone();
+                    const sub = winner.roi.roi(bboxRect);
+                    fbBbox = sub.clone();
+                    sub.delete();
+                    fbPoints = winner.pts;
+                  }
+                }
+              } finally {
+                for (const c of candidates) c.roi.delete();
               }
             }
           } finally {
@@ -199,7 +283,7 @@ export function detectBlackBox(cv, jsQR, inputBgr, templateGray, minAreaRatio = 
           }
         }
 
-        if (maxMatching >= 0.9 && iterQr.length > 0) {
+        if (maxMatching >= 0.85 && iterQr.length > 0) {
           bestMatching = maxMatching;
           bestRoi = iterRoi;
           bestBbox = iterBbox;
@@ -218,6 +302,17 @@ export function detectBlackBox(cv, jsQR, inputBgr, templateGray, minAreaRatio = 
         if (iterRoi) iterRoi.delete();
         if (iterBbox) iterBbox.delete();
       }
+    }
+
+    // 1순위 실패 시 2순위 고정밀 템플릿 매칭 폴백 채택
+    if (!bestRoi && fbRoi && fbBbox && fbPoints) {
+      bestRoi = fbRoi;
+      bestBbox = fbBbox;
+      bestBboxPoints = fbPoints;
+      bestMatching = fbMatching;
+      bestQr = 'TEMPLATE_FALLBACK';
+      fbRoi = null;
+      fbBbox = null;
     }
 
     if (bestRoi && bestBbox && bestBboxPoints) {
@@ -246,6 +341,7 @@ export function detectBlackBox(cv, jsQR, inputBgr, templateGray, minAreaRatio = 
     return {
       success: false,
       error: 'QR_BBOX',
+      detail: `입력 ${bgr.cols}x${bgr.rows}, 최대 유사도 ${globalMaxMatch.toFixed(3)}`,
       elapsedMs: performance.now() - startTime,
     };
   } finally {
@@ -253,5 +349,7 @@ export function detectBlackBox(cv, jsQR, inputBgr, templateGray, minAreaRatio = 
     bgr.delete();
     gray.delete();
     blur.delete();
+    if (fbRoi) fbRoi.delete();
+    if (fbBbox) fbBbox.delete();
   }
 }
