@@ -5,10 +5,10 @@
  * - 검사 완료 시 정상 결과 및 오류 원인 무음 자동 구글 시트 저장
  * - 새로고침 시 마지막 검사 결과 화면 그대로 복원
  */
-import { CATEGORIES, ERROR_MESSAGES } from './config.js?v=20261224b';
-import { detectBlackBox } from './black_box.js?v=20261224b';
-import { analyzeStrip } from './strip.js?v=20261224b';
-import { parseTrainingCsv, estimateLevels } from './estimate.js?v=20261224b';
+import { CATEGORIES, ERROR_MESSAGES } from './config.js?v=20261224c';
+import { detectBlackBox } from './black_box.js?v=20261224c';
+import { analyzeStrip } from './strip.js?v=20261224c';
+import { parseTrainingCsv, estimateLevels } from './estimate.js?v=20261224c';
 import {
   getSheetsConfig,
   saveSheetsConfig,
@@ -17,7 +17,7 @@ import {
   testGoogleSheetsConnection,
   loadHistory,
   appendHistory,
-} from './sheets.js?v=20261224b';
+} from './sheets.js?v=20261224c';
 
 const DISPLAY_ORDER = ['calcium', 'sodium', 'chloride'];
 const MAX_INPUT_DIM = 2400; // 초대형 모바일 사진 OOM 방지 (일반 사진은 원본 유지)
@@ -243,7 +243,7 @@ export function runPipelineOnImage(img) {
     );
 
     if (!estRes.success) {
-      return { success: false, error: estRes.error || 'REF' };
+      return { success: false, error: estRes.error || 'REF', detail: estRes.detail || '' };
     }
 
     maskMat = estRes.maskMat;
@@ -471,7 +471,8 @@ async function analyzeImageElement(img) {
 
     if (!output.success) {
       const errorCode = output.error || 'UNKNOWN';
-      const errorReason = ERROR_MESSAGES[errorCode] || output.message || ERROR_MESSAGES.UNKNOWN;
+      const baseReason = ERROR_MESSAGES[errorCode] || output.message || ERROR_MESSAGES.UNKNOWN;
+      const errorReason = output.detail ? `${baseReason} (${output.detail})` : baseReason;
       const combinedMemo = userMemo
         ? `${userMemo} | [오류:${errorCode}] ${errorReason}`
         : `[오류:${errorCode}] ${errorReason}`;
