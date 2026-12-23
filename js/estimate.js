@@ -260,17 +260,17 @@ export function estimateLevels(cv, colors, outFloat, outH, outW, masks, training
     }
   }
 
-  // 에러 처리
-  if (maxResidual > 1000) {
-    return { success: false, error: 'REF' };
+  // 에러 처리 (실제 모바일 촬영 환경 및 시제품/타 스트립 테스트를 고려해 완화된 기준 적용)
+  if (maxResidual > 5000) {
+    return { success: false, error: 'REF', detail: `레퍼런스 잔차 초과 (${maxResidual.toFixed(0)})` };
   }
   const maxCorner = Math.max(...cornersAvg);
   const minCorner = Math.min(...cornersAvg);
-  if (maxCorner < 150) {
-    return { success: false, error: 'SHADOW' };
+  if (maxCorner < 80) {
+    return { success: false, error: 'SHADOW', detail: `조명 너무 어두움 (max=${maxCorner.toFixed(0)})` };
   }
-  if (maxCorner - minCorner > 95) {
-    return { success: false, error: 'SHADOW' };
+  if (maxCorner - minCorner > 150) {
+    return { success: false, error: 'SHADOW', detail: `코너 그림자 편차 큼 (diff=${(maxCorner - minCorner).toFixed(0)})` };
   }
 
   // KNN 판정 (K = 5)
@@ -288,13 +288,12 @@ export function estimateLevels(cv, colors, outFloat, outH, outW, masks, training
   }
 
   const distValues = Object.values(knnDist);
-  const overdist = distValues.filter((d) => d > 5000).length;
-  const overdistThreshold = Math.floor(categories.length / 2) + 1;
-  if (overdist >= overdistThreshold) {
-    return { success: false, error: 'REF' };
+  const overdist = distValues.filter((d) => d > 60000).length;
+  if (overdist >= categories.length) {
+    return { success: false, error: 'REF', detail: `전체 항목 색거리 초과 (${distValues.map((d) => Math.round(d)).join(', ')})` };
   }
-  if (distValues.some((d) => d > 50000)) {
-    return { success: false, error: 'REF' };
+  if (distValues.some((d) => d > 180000)) {
+    return { success: false, error: 'REF', detail: `단일 항목 극단 색거리 (${distValues.map((d) => Math.round(d)).join(', ')})` };
   }
 
   // 결과 마스크 생성
