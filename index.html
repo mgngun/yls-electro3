@@ -1,19 +1,22 @@
 <!DOCTYPE html>
 <html lang="ko">
+
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>Cym-Electro3 전해질 3항목(Ca·Na·Cl) 소변검사 분석기</title>
+  <meta name="viewport"
+    content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>YLS-Electro3 전해질 3항목(Ca·Na·Cl) 소변검사 분석기</title>
   <link rel="stylesheet" href="./css/style.css?v=20261224a" />
   <!-- 브라우저 내장 알고리즘 실행용 라이브러리 (서버 불필요) -->
   <script defer src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
   <script async src="https://docs.opencv.org/4.8.0/opencv.js"></script>
 </head>
+
 <body>
   <div class="app-shell">
     <header class="app-header">
       <div>
-        <h1>Cym-Electro3 분석기</h1>
+        <h1>YLS-Electro3 분석기</h1>
         <p class="subtitle">Ca²⁺ · Na⁺ · Cl⁻ 3항목 로컬 분석 &amp; 구글 시트 자동 기록</p>
       </div>
       <button id="settingsBtn" class="icon-btn" type="button">⚙️ 시트 설정</button>
@@ -110,25 +113,17 @@
       <video id="cameraVideo" class="camera-video" autoplay playsinline muted></video>
 
       <!-- 사다리꼴 흰선 밖은 완전 검은색 마스크, 안쪽만 카메라 영상 투과 (실제 기기 해상도에 맞춰 비율 유지) -->
-      <svg id="cameraMaskSvg" class="camera-mask-svg" viewBox="0 0 360 800" preserveAspectRatio="none" aria-hidden="true">
-        <path
-          id="cameraMaskPath"
-          d="M0 0 H360 V800 H0 Z M65 178 H295 L275 622 H85 Z"
-          fill="#000000"
-          fill-rule="evenodd"
-        />
-        <polygon
-          id="cameraMaskPoly"
-          points="65,178 295,178 275,622 85,622"
-          fill="none"
-          stroke="#ffffff"
-          stroke-width="6"
-          stroke-linejoin="miter"
-        />
+      <svg id="cameraMaskSvg" class="camera-mask-svg" viewBox="0 0 360 800" preserveAspectRatio="none"
+        aria-hidden="true">
+        <path id="cameraMaskPath" d="M0 0 H360 V800 H0 Z M65 178 H295 L275 622 H85 Z" fill="#000000"
+          fill-rule="evenodd" />
+        <polygon id="cameraMaskPoly" points="65,178 295,178 275,622 85,622" fill="none" stroke="#ffffff"
+          stroke-width="6" stroke-linejoin="miter" />
       </svg>
 
       <button id="closeCameraBtn" class="camera-close-btn" type="button" aria-label="촬영 닫기">
-        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2"
+          stroke-linecap="round">
           <line x1="5" y1="5" x2="19" y2="19" />
           <line x1="19" y1="5" x2="5" y2="19" />
         </svg>
@@ -167,11 +162,7 @@
       </div>
       <div class="input-group">
         <label for="sheetsUrlInput">Google Apps Script 웹 앱 URL</label>
-        <input
-          id="sheetsUrlInput"
-          type="url"
-          placeholder="https://script.google.com/macros/s/.../exec"
-        />
+        <input id="sheetsUrlInput" type="url" placeholder="https://script.google.com/macros/s/.../exec" />
       </div>
       <label class="checkbox-row">
         <input id="autoSaveToggle" type="checkbox" checked />
@@ -202,4 +193,5 @@
   </script>
   <script type="module" src="./js/app.js?v=20261224e"></script>
 </body>
+
 </html>
