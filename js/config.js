@@ -64,7 +64,7 @@ export const MODEL_REF_RGB = [
 ];
 
 // -----------------------------------------------------------------------------
-// Cym-Electro3 항목 메타정보 및 레벨 → 판정값(Normal, 1+~4+) / 농도 변환표
+// Cym-Electro3 항목 메타정보 및 레벨 → 판정값(Normal, 1+~4+) / 농도 변환표 (1~5단계)
 // 출처: Cym-Electro3 소변 전해질 3종 Dipstick 컬러차트 및 성능평가 프로토콜(Rev.2.0)
 // -----------------------------------------------------------------------------
 export const CATEGORY_META = {
@@ -108,8 +108,6 @@ export const LEVEL_MAP = {
     3: { grade: '2+', concentration: '150 mM', range: '110 ~ 180 mM', refHex: '#8E4EA2', refRgb: [142, 78, 162], severity: 'moderate' },
     4: { grade: '3+', concentration: '225 mM', range: '180 ~ 260 mM', refHex: '#B84486', refRgb: [184, 68, 134], severity: 'high' },
     5: { grade: '4+', concentration: '300 mM', range: '≥ 260 mM', refHex: '#DA3E6C', refRgb: [218, 62, 108], severity: 'critical' },
-    // 기존 6단계 임시 CSV 호환용 폴백 (실측 5단계 CSV 적용 전까지 사용)
-    6: { grade: '4+', concentration: '300 mM', range: '≥ 260 mM', refHex: '#DA3E6C', refRgb: [218, 62, 108], severity: 'critical' },
   },
   calcium: {
     1: { grade: 'Normal', concentration: '7 mg/dL', range: '< 10 mg/dL', refHex: '#E08294', refRgb: [224, 130, 148], severity: 'normal' },
@@ -117,8 +115,6 @@ export const LEVEL_MAP = {
     3: { grade: '2+', concentration: '20 mg/dL', range: '18 ~ 24 mg/dL', refHex: '#8652A8', refRgb: [134, 82, 168], severity: 'moderate' },
     4: { grade: '3+', concentration: '30 mg/dL', range: '24 ~ 35 mg/dL', refHex: '#4E56B0', refRgb: [78, 86, 176], severity: 'high' },
     5: { grade: '4+', concentration: '40 mg/dL', range: '≥ 35 mg/dL', refHex: '#244E9E', refRgb: [36, 78, 158], severity: 'critical' },
-    // 기존 6단계 임시 CSV 호환용 폴백 (실측 5단계 CSV 적용 전까지 사용)
-    6: { grade: '4+', concentration: '40 mg/dL', range: '≥ 35 mg/dL', refHex: '#244E9E', refRgb: [36, 78, 158], severity: 'critical' },
   },
 };
 
