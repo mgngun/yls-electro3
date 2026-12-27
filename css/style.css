@@ -806,6 +806,187 @@ body {
   background: var(--danger);
 }
 
+
+/* ============================================================================
+   60초 반응 대기 타이머 화면 (촬영 전 대기 오버레이)
+   ============================================================================ */
+.timer-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 240;
+  background: #eaf9fc;
+  display: flex;
+  justify-content: center;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+
+.timer-stage {
+  width: 100%;
+  max-width: 480px;
+  height: 100%;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+  overflow: hidden;
+}
+
+.timer-topbar {
+  background: #c7eef5;
+  padding: calc(14px + env(safe-area-inset-top, 0px)) 18px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+}
+
+.timer-close-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 2px solid #5b6978;
+  background: transparent;
+  color: #5b6978;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  transition: opacity 0.15s ease, transform 0.1s ease;
+}
+
+.timer-close-btn:active {
+  opacity: 0.65;
+  transform: scale(0.94);
+}
+
+.timer-skip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border: none;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #1e293b;
+  font-size: 0.88rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.1);
+  cursor: pointer;
+  transition: transform 0.1s ease, background 0.15s ease;
+}
+
+.timer-skip-btn:active {
+  transform: scale(0.96);
+  background: #f1f5f9;
+}
+
+.timer-skip-icon {
+  font-size: 0.95rem;
+  line-height: 1;
+}
+
+.timer-upper {
+  flex: 0.95;
+  background: #ffffff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 24px 20px;
+}
+
+.timer-heading-main {
+  font-size: clamp(1.4rem, 6vw, 1.75rem);
+  font-weight: 800;
+  color: #0f172a;
+  letter-spacing: -0.03em;
+  line-height: 1.3;
+}
+
+.timer-heading-sub {
+  font-size: clamp(1.75rem, 7.2vw, 2.15rem);
+  font-weight: 800;
+  color: #77d2e3;
+  letter-spacing: -0.03em;
+  line-height: 1.25;
+  margin-top: 8px;
+}
+
+.timer-lower {
+  flex: 1.35;
+  background: #eaf9fc;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 36px 24px calc(28px + env(safe-area-inset-bottom, 0px));
+}
+
+.timer-ring-wrap {
+  position: relative;
+  width: min(230px, 60vw);
+  height: min(230px, 60vw);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: auto 0;
+}
+
+.timer-ring-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.timer-seconds-text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: clamp(2.8rem, 12vw, 3.6rem);
+  font-weight: 500;
+  color: #0f172a;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.timer-bottom-btn {
+  width: 100%;
+  height: 52px;
+  border: none;
+  border-radius: 10px;
+  background: #77d2e3;
+  color: #ffffff;
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.1s ease, opacity 0.15s ease;
+}
+
+.timer-bottom-btn:disabled {
+  background: #77d2e3;
+  color: rgba(255, 255, 255, 0.92);
+  cursor: default;
+  opacity: 0.95;
+}
+
+.timer-bottom-btn.ready-shoot {
+  background: #0ea5e9;
+  color: #ffffff;
+  box-shadow: 0 6px 18px rgba(14, 165, 233, 0.32);
+}
+
+.timer-bottom-btn.ready-shoot:active {
+  transform: scale(0.98);
+}
+
 .hidden {
   display: none !important;
 }
