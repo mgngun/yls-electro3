@@ -32,6 +32,9 @@ const state = {
   currentScreen: null,
   cameraStream: null,
   capturing: false,
+  waitTimerRaf: null,
+  waitTimerAutoTimeout: null,
+  waitTimerActive: false,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -199,7 +202,7 @@ async function initEngine() {
     state.templateGray = tmplGray;
 
     state.ready = true;
-    setEngineStatus('분석 준비 완료 (로컬 내장 엔진 · v24e)', true);
+    setEngineStatus('분석 준비 완료 (로컬 내장 엔진 · v27a)', true);
   } catch (err) {
     console.error(err);
     setEngineStatus('엔진 초기화 실패', false, true);
@@ -629,6 +632,116 @@ async function handleSaveToSheets(isAuto = false) {
 }
 
 // =============================================================================
+// 60초 반응 대기 원형 카운트다운 타이머 (촬영 전 단계)
+// =============================================================================
+const WAIT_DURATION_SEC = 60;
+const TIMER_RING_RADIUS = 96;
+const TIMER_RING_CIRCUMFERENCE = 2 * Math.PI * TIMER_RING_RADIUS;
+
+function stopWaitTimer() {
+  state.waitTimerActive = false;
+  if (state.waitTimerRaf) {
+    cancelAnimationFrame(state.waitTimerRaf);
+    state.waitTimerRaf = null;
+  }
+  if (state.waitTimerAutoTimeout) {
+    clearTimeout(state.waitTimerAutoTimeout);
+    state.waitTimerAutoTimeout = null;
+  }
+}
+
+function closeWaitTimer() {
+  stopWaitTimer();
+  const modal = $('waitTimerModal');
+  if (modal) modal.classList.add('hidden');
+  document.body.style.overflow = '';
+}
+
+function updateTimerVisual(remainingMs) {
+  const totalMs = WAIT_DURATION_SEC * 1000;
+  const clampedMs = Math.max(0, Math.min(totalMs, remainingMs));
+  const elapsedMs = totalMs - clampedMs;
+  // 0~0.999s -> 60, 1.0~1.999s -> 59, ..., 59.0~59.999s -> 1, 60.0s -> 0
+  const displaySec = clampedMs <= 0 ? 0 : Math.max(0, WAIT_DURATION_SEC - Math.floor(elapsedMs / 1000));
+
+  const secEl = $('timerSecondsText');
+  if (secEl) secEl.textContent = String(displaySec);
+
+  const circle = $('timerProgressCircle');
+  if (circle) {
+    circle.style.strokeDasharray = `${TIMER_RING_CIRCUMFERENCE}`;
+    // 60초 시작 시 전체 원(offset=0), 시간이 줄어들수록 시계방향으로 원이 조금씩 줄어들고 0초에 완전히 사라짐
+    const fractionGone = elapsedMs / totalMs;
+    const offset = TIMER_RING_CIRCUMFERENCE * fractionGone;
+    circle.style.strokeDashoffset = `${offset}`;
+    circle.style.opacity = clampedMs <= 0 ? '0' : '1';
+  }
+}
+
+function openWaitTimer() {
+  if (!state.ready) {
+    showToast('엔진이 아직 로딩 중입니다. 잠시만 기다려 주세요.', 'error');
+    return;
+  }
+
+  stopWaitTimer();
+  const modal = $('waitTimerModal');
+  const actionBtn = $('timerActionBtn');
+  if (!modal) {
+    openLiveCamera();
+    return;
+  }
+
+  if (actionBtn) {
+    actionBtn.disabled = true;
+    actionBtn.classList.remove('ready-shoot');
+    actionBtn.textContent = '60초 반응 대기 중';
+  }
+
+  updateTimerVisual(WAIT_DURATION_SEC * 1000);
+  modal.classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+
+  state.waitTimerActive = true;
+  const startTime = performance.now();
+  const totalMs = WAIT_DURATION_SEC * 1000;
+
+  const tick = (now) => {
+    if (!state.waitTimerActive) return;
+    const elapsed = now - startTime;
+    const remaining = Math.max(0, totalMs - elapsed);
+    updateTimerVisual(remaining);
+
+    if (remaining <= 0) {
+      stopWaitTimer();
+      if (actionBtn) {
+        actionBtn.disabled = false;
+        actionBtn.classList.add('ready-shoot');
+        actionBtn.textContent = '📷 촬영 시작하기';
+      }
+      // 0초(원 완전 소멸) 확인 후 자동으로 촬영 화면 진입
+      state.waitTimerAutoTimeout = setTimeout(() => {
+        state.waitTimerAutoTimeout = null;
+        if (!modal.classList.contains('hidden')) {
+          closeWaitTimer();
+          openLiveCamera();
+        }
+      }, 350);
+      return;
+    }
+
+    state.waitTimerRaf = requestAnimationFrame(tick);
+  };
+
+  state.waitTimerRaf = requestAnimationFrame(tick);
+}
+
+function skipWaitTimerAndShoot() {
+  closeWaitTimer();
+  openLiveCamera();
+}
+
+// =============================================================================
 // 전체화면 가이드 촬영 카메라 (getUserMedia + 사다리꼴 가이드)
 // =============================================================================
 const GUIDE_ASPECT_H_OVER_TOPW = 1.783; // 기준 이미지 실측 세로/상단가로 비율
@@ -830,7 +943,10 @@ function bindEvents() {
     if (el) el.addEventListener(event, handler);
   };
 
-  on('cameraBtn', 'click', openLiveCamera);
+  on('cameraBtn', 'click', openWaitTimer);
+  on('closeTimerBtn', 'click', closeWaitTimer);
+  on('skipTimerBtn', 'click', skipWaitTimerAndShoot);
+  on('timerActionBtn', 'click', skipWaitTimerAndShoot);
   on('closeCameraBtn', 'click', closeLiveCamera);
   on('shutterBtn', 'click', captureFromLiveCamera);
 
@@ -885,6 +1001,8 @@ function bindEvents() {
 window.__ELECTRO3_APP__ = {
   getState: () => state,
   runPipelineOnImage,
+  openWaitTimer,
+  updateTimerVisual,
 };
 
 function bootApp() {
