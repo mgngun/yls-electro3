@@ -6,7 +6,7 @@
   <meta name="viewport"
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>YLS-Electro3 전해질 3항목(Ca·Na·Cl) 소변검사 분석기</title>
-  <link rel="stylesheet" href="./css/style.css?v=20261224a" />
+  <link rel="stylesheet" href="./css/style.css?v=20261227a" />
   <!-- 브라우저 내장 알고리즘 실행용 라이브러리 (서버 불필요) -->
   <script defer src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
   <script async src="https://docs.opencv.org/4.8.0/opencv.js"></script>
@@ -107,6 +107,47 @@
     </button>
   </div>
 
+  <!-- 60초 반응 대기 타이머 화면 (촬영 전 단계) -->
+  <div id="waitTimerModal" class="timer-modal hidden" role="dialog" aria-modal="true" aria-label="60초 반응 대기">
+    <div class="timer-stage">
+      <div class="timer-topbar">
+        <button id="closeTimerBtn" class="timer-close-btn" type="button" aria-label="대기 닫기">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"
+            stroke-linecap="round">
+            <line x1="6" y1="6" x2="18" y2="18" />
+            <line x1="18" y1="6" x2="6" y2="18" />
+          </svg>
+        </button>
+        <button id="skipTimerBtn" class="timer-skip-btn" type="button">
+          <span class="timer-skip-icon" aria-hidden="true">📷</span>
+          <span>바로 촬영하기</span>
+        </button>
+      </div>
+
+      <div class="timer-upper">
+        <div class="timer-heading-main">정확한 결과를 위해</div>
+        <div class="timer-heading-sub">60초 반응 대기</div>
+      </div>
+
+      <div class="timer-lower">
+        <div class="timer-ring-wrap">
+          <svg class="timer-ring-svg" viewBox="0 0 220 220" aria-hidden="true">
+            <circle cx="110" cy="110" r="96" fill="#ffffff" />
+            <circle cx="110" cy="110" r="96" fill="none" stroke="#ffffff" stroke-width="6" />
+            <circle id="timerProgressCircle" class="timer-ring-progress" cx="110" cy="110" r="96"
+              fill="none" stroke="#6BD0E0" stroke-width="6" stroke-linecap="butt"
+              transform="rotate(-90 110 110)" />
+          </svg>
+          <div id="timerSecondsText" class="timer-seconds-text">60</div>
+        </div>
+
+        <button id="timerActionBtn" class="timer-bottom-btn" type="button" disabled>
+          60초 반응 대기 중
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- 전체화면 가이드 촬영 화면 (첨부 디자인 동일 구현) -->
   <div id="cameraModal" class="camera-modal hidden" role="dialog" aria-modal="true" aria-label="검사지 촬영 화면">
     <div class="camera-stage">
@@ -191,7 +232,7 @@
       }
     }
   </script>
-  <script type="module" src="./js/app.js?v=20261224e"></script>
+  <script type="module" src="./js/app.js?v=20261227a"></script>
 </body>
 
 </html>
