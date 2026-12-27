@@ -202,7 +202,7 @@ async function initEngine() {
     state.templateGray = tmplGray;
 
     state.ready = true;
-    setEngineStatus('분석 준비 완료 (로컬 내장 엔진 · v27a)', true);
+    setEngineStatus('분석 준비 완료 (로컬 내장 엔진 · v27b)', true);
   } catch (err) {
     console.error(err);
     setEngineStatus('엔진 초기화 실패', false, true);
